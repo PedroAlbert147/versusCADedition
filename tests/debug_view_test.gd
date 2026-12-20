@@ -16,7 +16,8 @@ func _ready() -> void:
 	timer.wait_time = 1.5
 	timer.timeout.connect(func():
 		var e: Array = events.pick_random()
-		view.say(e[0], e[1]))
+		var ch: Dictionary = view.world.characters[e[0]]
+		view.say(ch.pos, e[1], ch.color))
 	add_child(timer)
 	timer.start()
 

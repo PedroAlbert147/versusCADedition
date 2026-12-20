@@ -47,7 +47,22 @@ func _draw() -> void:
 			_draw_piece(it[2], focus_point)
 		else:
 			_draw_character(it[2])
+	for ch in characters:
+		_draw_plans(ch)
 	_draw_cone(f)
+
+
+func _draw_plans(ch: Dictionary) -> void:
+	var col: Color = ch.color
+	col.a = 0.8
+	for plan: PackedVector3Array in ch.get("plans", []):
+		if plan.size() > 1:
+			var line := PackedVector2Array()
+			for p in plan:
+				line.append(project(p))
+			draw_polyline(line, col, 2.0)
+		if not plan.is_empty():
+			draw_arc(project(plan[-1]), 0.3 * SCALE, 0, TAU, 20, col, 2.0)
 
 
 func _footprint(p: Piece) -> PackedVector2Array:
