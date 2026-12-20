@@ -25,7 +25,7 @@ These points are settled and frame every other decision.
 - **Engine:** Godot.
 - **Online multiplayer.**
 - **Graphics:** 2D pixel art. Maps are three-dimensional in logic (heights, floors); the exact model is open.
-- **Combat:** turn-based and parallel. Time stops while players choose, then all choices play out at the same time, not one after another.
+- **Turns:** the whole game is turn-based and parallel. Time stops while players choose, then all choices play out at the same time, not one after another.
 - **Interactions:** many action types between players, with NPCs and with the map. Organising them is the main challenge. Objects and actions are described as data (object properties plus each action’s requirements and effects), not as code for every pair.
 
 ## Art direction
@@ -49,7 +49,7 @@ The same wall block in each view: top-down 3/4 adds a visible front face without
 - **Lighting:** a main pillar. Godot 2D lights with normal maps give rim light on characters and light through windows. Light is also a mechanic: perception, hiding, flashlights, night vision.
 - **Effects that carry information come first:** footprints in dirt and puddles, blood trails and stains. They let players track each other.
 - **Atmosphere later:** wind moving trees and cloth in one direction, dynamic water.
-- **Scale (possibility, not decided):** 16 px = 1 m, matching the rulebook’s 1 m grid. The current character sprite is about 27 px tall, about 1.7 m at that scale.
+- **Scale (possibility, not decided):** 16 px = 1 m, matching the rulebook’s 1 m squares. The current character sprite is about 27 px tall, about 1.7 m at that scale.
 
 Reference sprite for the character style: a gray silhouette, about 27 px tall.
 
@@ -60,39 +60,34 @@ Reference sprite for the character style: a gray silhouette, about 27 px tall.
 Players are the only role that affects the match; there is no referee.
 
 - **Players:** each controls one character.
-- **Watcher:** spectator only, with no way to affect anyone. Low priority. The first version follows one group of players on that group’s clock; a delayed overview of the whole map may come later.
+- **Watcher:** spectator only, with no way to affect anyone. Low priority. The first version follows one group of players; a delayed overview of the whole map may come later.
 - **No referee:** every ruling the paper game left to common sense or to the game master becomes a written rule.
 - **Host (out of scope):** a playable role from an earlier attempt. The Host kidnapped the players, filled the map with cameras and streamed the match, earning currency for catching action on camera and often helping weaker players to keep the show going. The lore can stay; the role waits for a later version.
 - **Automated director (optional, later):** fires events when a match stalls, such as lights going out or an area unlocking. Events are server actions, so a human Host could trigger the same events later.
 
 ## Time model
 
-The simulation always runs in small in-game ticks. A turn is only a moment when a player has to decide.
+The whole match runs in turns on one clock. Players can queue turns ahead (premoves), so the match flows without stopping while everyone has orders queued.
 
-- **Exploration:** real time. Players give long orders (`go to storage room; search each locker`) that run until they finish or are interrupted.
-- **Interrupts:** when a character perceives an enemy, is perceived, is attacked, or a trap or event fires, the characters involved stop and enter combat turns. This stops characters from walking past each other between orders.
-- **Combat turns:** each covers a few seconds of in-game time. Everyone chooses, then everything resolves at the same time.
+- **One clock:** every player is always on the same turn. There is no separate exploration mode.
+- **Pace:** 1 in-game second per real second, with no fast-forward. Long calm stretches are part of the immersion.
+- **Premoves:** players queue as many turns as they like, from one to the whole match. A long order (`go to storage room; search each locker`) fills many turns.
+- **Waiting:** a turn resolves when every player has an order for it. A player with an empty queue has a timer; when it runs out, their character waits.
+- **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
+- **Accepted cost:** one slow player makes everyone wait, up to the timer. Separate clocks per group were considered and dropped for one clock.
+- **Open:** how many in-game seconds a turn covers, and the timer length.
 
-*Diagram: Contact switches a group from real time to combat turns (time loop of one group · 4 steps, 2 ways back)*
+## Movement
 
-A group stays in combat turns while contact continues, and returns to real-time exploration when no one is in contact.
+Movement is gridless: positions, facing and ranges use exact distances, not tiles.
 
-### Separate clocks with a limited lead
-
-Groups of players who cannot affect each other run on separate clocks, so nobody waits for a fight on the other side of the map.
-
-- **Lead depends on distance:** far apart, one group may be ahead of another; within perception range, their clocks must match.
-- **Hard cap on the lead:** placeholder of 2 in-game minutes.
-- **Merge:** the group that is ahead freezes in real time until the other catches up, then they share one clock. The lore can cover the freeze, for example a “signal lost” camera effect.
-- **Split:** a group splits when its members can no longer affect each other.
-- **Rule that never breaks:** two players can only perceive or affect each other while their clocks match.
-- **Accepted inconsistency:** shared objects can show small time paradoxes (a box already looted at a later in-game time than the player who finds it). No player can tell.
-
-*Diagram: The farther apart two groups are, the further ahead one may run (allowed clock lead by distance · schematic, no real values)*
-
-Schematic only: groups within perception range share a clock, the allowed lead grows as they move apart, and a hard cap limits it.
-
-**Build order:** the simulation is designed around groups with their own clocks from the start. The first version keeps everyone in one group (a single shared clock). Splitting and merging come before the first 6-player match.
+- **Positions** in metres; **facing** as an exact angle. The sprite snaps to 4 or 8 directions.
+- **Ranges** are distances (placeholders: punch reach 0.8 m, loot within 1 m of the target).
+- **Bodies** are circles (placeholder radius 0.3 m); walls are shapes.
+- **Resolution:** the server moves everyone along their paths in small ticks; bodies that would overlap stop.
+- **Pathfinding** uses navigation meshes; **line of sight** uses raycasts against walls.
+- **Speed** in m/s comes from the rulebook’s step formula, settled with the stats; the vertical slice uses one fixed speed.
+- Map art may be drawn with tiles; the rules never use the tile grid.
 
 ## Multiplayer architecture
 
@@ -100,18 +95,18 @@ The server owns the game state, and each client only receives what its character
 
 - **Server-authoritative:** clients send orders; the server resolves them and sends back the results.
 - **Per-player visibility:** each client gets only what its character perceives (FOV, hiding, noise). This rules out peer-to-peer lockstep, which sends the full state to every client and makes wallhacks trivial.
-- **No lag compensation needed:** decisions are made while time is stopped or as long orders, so nothing depends on reaction speed over the network.
+- **No lag compensation needed:** decisions are queued turns, so nothing depends on reaction speed over the network.
 - **Open:** whether one player hosts the match or a dedicated server runs it.
 
 *Diagram: All inputs become one order; each client gets only what it perceives (order and visibility pipeline · inputs to clients)*
 
 Clicks, buttons and typed commands all become the same order; the server resolves every order and sends each client only its own character’s view.
 
-## Combat turn structure
+## Turn structure
 
-Each combat turn gives a character 1 movement action and 1 general action; looking is free.
+Every turn gives a character 1 movement action and 1 general action; looking is free.
 
-*Diagram: Every player picks a move and an action, then all resolve together (one combat turn · 3 players)*
+*Diagram: Every player picks a move and an action, then all resolve together (one turn · 3 players)*
 
 - **Movement action:** walk, run, jump and similar.
 - **General action:** attack, block, open, loot, a conditional order and so on.
@@ -127,7 +122,9 @@ Each combat turn gives a character 1 movement action and 1 general action; looki
 Every input, whether a click, a button or a typed command, becomes the same internal order: action, target, modifiers, timing.
 
 - **Command pattern:** clicks and buttons build orders directly; the terminal is an interpreter that parses text into the same orders. Both inputs can always do the same things.
-- **Click controls:** click a target on the map (door, player, box, tile) or use buttons.
+- **Click controls:** click a target on the map (door, player, box) or use buttons. Clicking the ground orders a walk to that point (click-to-move).
+- **Looking:** the mouse sets where the character looks; the vision cone follows the cursor while the character walks elsewhere. In the terminal: `while looking at …`.
+- **No WASD in the main game:** direct WASD control exists only in interactive cutscenes.
 - **Terminal grammar:** close to plain English, defined as a context-free grammar.
   - Verb + target, with optional modifiers.
   - Chaining with `;` or `then`.
@@ -152,6 +149,7 @@ A conditional is a hedge, and each condition costs a roll penalty, so a correct 
 - **Penalty:** each `when` adds a penalty to whichever branch runs, `otherwise` included.
 - **Agility:** reduces the penalty, never to better than −1.
 - **Triggers:** only things the character can perceive (FOV, hiding, noise).
+- **Interrupts:** an event a queued conditional covers runs that branch and does not interrupt the queue, so careful premoving pays off.
 - **No hard cap** on the number of conditions: the growing penalty limits long chains.
 
 *Diagram: The first true condition runs; every condition weakens the roll (conditional evaluation · 2 conditions and a fallback)*
@@ -173,6 +171,13 @@ Worked example with the rulebook’s Versus formula. A punches B; both have Figh
 
 **Under consideration:** a “prepared” bonus for plain commands instead of a penalty for conditionals. The gap is the same, but it feels like a reward. Penalty values get tuned in playtests.
 
+## Interactive cutscenes
+
+Planned moments where the UI disappears and the player moves the character directly with WASD in real time, for immersion.
+
+- A separate system from the main game, interacting with few of its mechanics.
+- Built after the vertical slice.
+
 ## Open questions
 
 These topics are not designed yet.
@@ -181,14 +186,16 @@ These topics are not designed yet.
 - [ ] **3D map logic:** floors, per-tile height, line of sight.
 - [ ] **Data schema:** object properties, action requirements and effects.
 - [ ] **Combining actions:** which actions can happen together in one turn.
-- [ ] **Timing inside a combat turn:** what replaces the rulebook’s cost and priority.
+- [ ] **Timing inside a turn:** what replaces the rulebook’s cost and priority.
+- [ ] **Turn length:** in-game seconds per turn.
 - [ ] **Expertises:** when they apply, with no referee to decide.
 - [ ] **Damage:** wounds, pain and status effects.
 - [ ] **Items:** loot, crafting, carrying limits.
-- [ ] **Movement:** grid or free movement, and the controls during exploration.
+- [x] **Movement:** gridless, click-to-move and mouse looking (2026-12-20).
 - [ ] **Director:** which events it can fire, and when.
 - [ ] **Hosting:** a player hosts or a dedicated server.
-- [ ] **Tuning:** conditional penalties and the clock lead cap.
+- [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the turn clock.
+- [ ] **Tuning:** conditional penalties and the turn timer.
 
 ## Decision log
 
@@ -196,13 +203,19 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-20 | WASD only in interactive cutscenes, a separate system built after the slice | Main game uses click-to-move, the terminal and mouse looking |
+| 2026-12-20 | Gridless movement: exact positions, distances for every range | A 1 m grid was recommended and rejected |
+| 2026-12-20 | One clock for the whole match; separate clocks dropped | Simpler; a slow player makes everyone wait, up to the timer |
+| 2026-12-20 | Events covered by a queued conditional don't interrupt | Careful premoving pays off |
+| 2026-12-20 | Empty queue plus a timer: the character waits | |
+| 2026-12-20 | Everything is turn-based on one clock, with premoves; 1 in-game second per real second, no fast-forward | Replaces the split between real-time exploration and combat turns |
 | 2026-12-20 | Pixel art in a top-down 3/4 view, gray silhouette characters, simple sprites in a detailed world | Scale not fixed; 16 px = 1 m under consideration |
 | 2026-12-20 | Conditionals use `when … ; otherwise …` with a penalty per condition | A correct plain command beats a hedge |
 | 2026-12-20 | Body “channels” for actions rejected | Too many edge cases |
 | 2026-12-20 | Terminal grammar close to plain English, alongside click controls | Both produce the same internal order |
 | 2026-12-20 | Watcher is spectator only | Low priority |
-| 2026-12-20 | Separate clocks with a limited lead (Option C) | Needed for 6-player matches; build starts with one shared clock |
-| 2026-12-20 | Real-time exploration, turn-based combat started by interrupts | Avoids waiting during exploration |
-| 2026-12-20 | Combat turn: 1 movement + 1 general action, looking is free | Replaces the 4-slot command list |
+| 2026-12-20 | Separate clocks with a limited lead (Option C) | Superseded the same day |
+| 2026-12-20 | Real-time exploration, turn-based combat started by interrupts | Superseded the same day |
+| 2026-12-20 | Turn: 1 movement + 1 general action, looking is free | Replaces the 4-slot command list |
 | 2026-12-20 | Server-authoritative with per-player visibility | Hidden information must stay hidden |
 | 2026-12-20 | No referee; Host role out of scope | Optional automated director later |

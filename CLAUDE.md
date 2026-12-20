@@ -15,9 +15,9 @@ Online PvP game in Godot, based on a tabletop RPG Pedro played with friends sinc
 ## Core design decisions
 
 - Server-authoritative multiplayer; each client receives only what its character perceives.
-- Exploration is real time. Interrupts (contact, attack, trap) start simultaneous turn-based combat.
-- Groups that can't affect each other run on separate clocks with a limited lead. Design for this; the first build uses one shared clock.
-- Combat turn: 1 movement + 1 general action; looking is free; all choices resolve together.
+- Everything is turn-based on one clock for the whole match, at 1 in-game second per real second, with no fast-forward. Players premove (queue turns ahead). An event that no queued conditional covers interrupts the queue. An empty queue plus a timer means the character waits.
+- Turn: 1 movement + 1 general action; looking is free; all choices resolve together.
+- Movement is gridless: exact positions, distances for ranges. Controls: click-to-move, terminal, the mouse sets where the character looks. WASD only in interactive cutscenes, a separate system.
 - Every input (click, button, terminal command) becomes the same internal order (Command pattern). The terminal parses a plain-English grammar.
 - Conditionals: `when ...: ...; otherwise: ...`, checked top to bottom, with a roll penalty per condition.
 - Objects and actions are described as data (properties, requirements, effects), not code for every pair.
@@ -28,7 +28,7 @@ Online PvP game in Godot, based on a tabletop RPG Pedro played with friends sinc
 - Discuss design questions before deciding them; don't settle open design points silently.
 - Guided tasks: one step at a time, and wait for the result before the next one.
 - Put every command he should run in its own code block, even if used before.
-- Git: give every step in full (status, add, commit, push); don't assume he remembers.
+- Git: when Pedro says "commit", run it yourself: check `git status`, add explicit paths, commit, push once a remote exists. Ask only if something looks wrong.
 - Code: minimal, with few comments.
 - Check paths carefully before anything that reads or modifies files.
 - Windows + PowerShell: `npx.ps1` is blocked by the execution policy; use `npx.cmd`.
