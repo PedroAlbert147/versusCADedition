@@ -1,0 +1,8 @@
+{
+	"ground": { "blocks_movement": true, "blocks_sight": true, "material": "dirt" },
+	"wall": { "blocks_movement": true, "blocks_sight": true, "material": "concrete" },
+	"slab": { "blocks_movement": true, "blocks_sight": true, "material": "wood" },
+	"stairs": { "shape": "ramp", "blocks_movement": true, "blocks_sight": true, "material": "wood" },
+	"window": { "blocks_movement": true, "blocks_sight": false, "material": "glass" },
+	"crate": { "blocks_movement": true, "blocks_sight": true, "material": "wood" }
+}

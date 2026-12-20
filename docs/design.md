@@ -24,9 +24,11 @@ These points are settled and frame every other decision.
 
 - **Engine:** Godot.
 - **Online multiplayer.**
-- **Graphics:** 2D pixel art. Maps are three-dimensional in logic (heights, floors); the exact model is open.
-- **Turns:** the whole game is turn-based and parallel. Time stops while players choose, then all choices play out at the same time, not one after another.
+- **Graphics:** 2D pixel art drawn over a hidden 3D world. The server simulates continuous 3D (any height, not separate floor layers); clients draw it as 2D sprites.
+- **Simultaneous orders:** the clock stops while a player chooses, then all orders play out at the same time, not one after another.
 - **Interactions:** many action types between players, with NPCs and with the map. Organising them is the main challenge. Objects and actions are described as data (object properties plus each action’s requirements and effects), not as code for every pair.
+  - Object and action data live in plain text files (JSON), readable in any editor and clear in git diffs.
+  - Objects carry only properties (`openable`, `material: wood`). Each action states its requirements (open: target is openable and closed, within 1 m), so a new object gets every fitting action automatically.
 
 ## Art direction
 
@@ -40,7 +42,7 @@ The same wall block in each view: top-down 3/4 adds a visible front face without
 - **What the perspective needs:**
   - Walls cut away or made transparent near characters behind them.
   - Roofs and upper floors fade out when a character goes inside, with a way to switch floors.
-  - The vision cone is computed on the ground plane and drawn in the projection, with darkness outside it (the rulebook’s FOV rule).
+  - The vision cone is computed in 3D (see Perception) and drawn in the projection, with darkness outside it (the rulebook’s FOV rule).
 - **Characters:** silhouettes in shades of gray, kept in a middle range so they read in both dark and lit areas.
   - One muted accent per player (armband, scarf, cap) to tell players apart.
   - Held items as slightly lighter overlay sprites, readable at a glance.
@@ -67,25 +69,27 @@ Players are the only role that affects the match; there is no referee.
 
 ## Time model
 
-The whole match runs in turns on one clock. Players can queue turns ahead (premoves), so the match flows without stopping while everyone has orders queued.
+The whole match runs on one clock, and every order takes as long as it actually takes. Players can queue orders ahead (premoves), so the match flows without stopping while everyone has orders queued.
 
-- **One clock:** every player is always on the same turn. There is no separate exploration mode.
+- **One clock:** the simulation advances in small ticks (placeholder 0.1 s) for everyone at once. There is no separate exploration mode and no fixed turn length.
+- **Durations:** each order lasts its own in-game time: a walk takes distance ÷ speed, a punch about 1 s, searching a locker several seconds (placeholders).
 - **Pace:** 1 in-game second per real second, with no fast-forward. Long calm stretches are part of the immersion.
-- **Premoves:** players queue as many turns as they like, from one to the whole match. A long order (`go to storage room; search each locker`) fills many turns.
-- **Waiting:** a turn resolves when every player has an order for it. A player with an empty queue has a timer; when it runs out, their character waits.
+- **Premoves:** players queue as many orders as they like, up to the whole match.
+- **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer; when it runs out, their character waits.
 - **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
 - **Accepted cost:** one slow player makes everyone wait, up to the timer. Separate clocks per group were considered and dropped for one clock.
-- **Open:** how many in-game seconds a turn covers, and the timer length.
+- **Open:** the timer length, and action durations.
 
 ## Movement
 
-Movement is gridless: positions, facing and ranges use exact distances, not tiles.
+Movement is gridless and fully 3D in the rules: positions, facing and ranges use exact distances, not tiles or floor layers.
 
-- **Positions** in metres; **facing** as an exact angle. The sprite snaps to 4 or 8 directions.
+- **Positions** in metres (x, y, height); **facing** as an exact angle. The sprite snaps to 4 or 8 directions.
+- **Heights are continuous:** floors, stairs, ramps and platforms can sit at any height.
 - **Ranges** are distances (placeholders: punch reach 0.8 m, loot within 1 m of the target).
-- **Bodies** are circles (placeholder radius 0.3 m); walls are shapes.
+- **Bodies** are capsules (placeholders: radius 0.3 m, height 1.7 m); walls, floors, stairs and ramps are 3D shapes.
 - **Resolution:** the server moves everyone along their paths in small ticks; bodies that would overlap stop.
-- **Pathfinding** uses navigation meshes; **line of sight** uses raycasts against walls.
+- **Pathfinding** uses 3D navigation meshes, which cover stairs and ramps. The server's 3D world is never drawn.
 - **Speed** in m/s comes from the rulebook’s step formula, settled with the stats; the vertical slice uses one fixed speed.
 - Map art may be drawn with tiles; the rules never use the tile grid.
 
@@ -95,27 +99,56 @@ The server owns the game state, and each client only receives what its character
 
 - **Server-authoritative:** clients send orders; the server resolves them and sends back the results.
 - **Per-player visibility:** each client gets only what its character perceives (FOV, hiding, noise). This rules out peer-to-peer lockstep, which sends the full state to every client and makes wallhacks trivial.
-- **No lag compensation needed:** decisions are queued turns, so nothing depends on reaction speed over the network.
+- **No lag compensation needed:** decisions are queued orders, so nothing depends on reaction speed over the network.
 - **Open:** whether one player hosts the match or a dedicated server runs it.
 
 *Diagram: All inputs become one order; each client gets only what it perceives (order and visibility pipeline · inputs to clients)*
 
 Clicks, buttons and typed commands all become the same order; the server resolves every order and sends each client only its own character’s view.
 
-## Turn structure
+## Maps
 
-Every turn gives a character 1 movement action and 1 general action; looking is free.
+Maps are built from pieces, and one set of pieces gives both the server’s 3D world and the client’s 2D drawing.
 
-*Diagram: Every player picks a move and an action, then all resolve together (one turn · 3 players)*
+- **Piece:** a footprint on the ground (wall segment, floor slab, stair, crate), a base height and a top height (stairs and ramps vary along their length), properties, and a sprite.
+- **Properties:** data, open-ended, and expected to grow large (material, blocks movement, blocks sight, opens, and many more) to support every kind of interaction.
+- **Build step:** a Godot editor script generates the 3D collision world and the navigation mesh from the pieces.
+- **Terrain:** mostly flat; maps are mostly indoors. Freeform slopes would need a separate height-map piece later.
+- **Size:** maps will be big and dense, so the world is split into spatial chunks from the start: map data, simulation and perception queries work per chunk, and clients receive only nearby chunks. Details are open.
 
-- **Movement action:** walk, run, jump and similar.
-- **General action:** attack, block, open, loot, a conditional order and so on.
+## Feedback without art
+
+Art arrives late, so every mechanic must be readable without sprites or animations.
+
+- **Presentation events:** the simulation emits an event for everything that happens (who, what, target, where, result). Clients receive only the events their character perceives.
+- **Debug view:** characters as placeholder shapes with a facing arrow, the vision cone outline, and floating text over the character for each event (“Ana punches Bruno: blocked”), plus an event log.
+- **Later:** animations, sounds and the player log consume the same events, so adding art changes no game logic.
+
+## Perception
+
+Sight and sound are simulated in 3D; the server sends each client only what its character perceives.
+
+- **Sight:** a 3D vision cone (30° per Perception point, from the rulebook) with raycasts from the eyes to several points on each body (head, torso, feet). It reaches wherever it physically can: down a stairwell, out of an upper window, past a railing.
+- **Sound:** carries through walls and floors, muffled by each surface between source and listener, by material (footsteps through a wooden ceiling stay audible; through concrete, barely).
+- **Darkness on screen:** the map is not secret, so each client draws its own visibility from the map geometry; the server filters only characters, objects and events.
+
+## Action tracks
+
+Each character runs two tracks side by side, a movement track and a general action track, each with its own queue; looking is free.
+
+*Diagram (online doc, predates action tracks): Every player picks a move and an action, then all resolve together*
+
+- **Movement track:** walk, run, jump and similar.
+- **General action track:** attack, block, open, loot, reload, a conditional order and so on. A character can walk and reload at the same time.
 - **Looking:** turning to look in a direction costs no action; it is limited only by time.
+- **Decisions:** short actions mean frequent decisions (fights); long ones mean few (a long walk).
+- **Stats:** all nine from the rulebook, 1 to 10: Force, Perception, Durability, Charisma, Intellect, Agility, Luck, Fighting, Aiming. The vertical slice uses Fighting, Force, Durability, Agility and Perception.
 - **Rolls (starting point from the rulebook):**
   - Basic: d20 + stat modifier must reach the action’s difficulty level (DL).
   - Versus: each side rolls d20 + stat modifier + DL; the defender wins ties.
   - Stat modifier = stat − 4.
-- **Open:** how actions are timed inside a turn (the rulebook’s cost and priority), and which actions can be combined.
+- **Same tick:** when actions land on the same tick, a tiebreak roll with contextual modifiers decides which goes first; the first can cancel the other (specifics later).
+- **Open:** which actions can run together on both tracks.
 
 ## Orders and controls
 
@@ -182,20 +215,24 @@ Planned moments where the UI disappears and the player moves the character direc
 
 These topics are not designed yet.
 
-- [ ] **Stats:** which rulebook stats stay, their scale and modifiers.
-- [ ] **3D map logic:** floors, per-tile height, line of sight.
-- [ ] **Data schema:** object properties, action requirements and effects.
-- [ ] **Combining actions:** which actions can happen together in one turn.
-- [ ] **Timing inside a turn:** what replaces the rulebook’s cost and priority.
-- [ ] **Turn length:** in-game seconds per turn.
+- [ ] **Stats:** how each stat feeds each action. All nine rulebook stats are kept (decided 2026-12-20).
+- [x] **3D map logic:** continuous height, 3D sight and muffled sound (2026-12-20).
+- [x] **Map building:** pieces with footprints, heights and properties (2026-12-20).
+- [ ] **Drawing heights in 2D:** height sorting, cutaways and lights at several heights.
+- [ ] **Chunks:** chunk size, what each chunk holds, what runs in distant chunks.
+- [ ] **Data schema:** property names and types, how requirements and effects are written. Decided: objects carry only properties; actions state their requirements (2026-12-20).
+- [ ] **Combining actions:** which actions can run together on the two tracks.
+- [x] **Timing:** no fixed turns; each action has its own duration, on two tracks (2026-12-20).
+- [ ] **Tiebreak roll:** its modifiers.
+- [ ] **Action durations:** values per action, and how stats change them.
 - [ ] **Expertises:** when they apply, with no referee to decide.
 - [ ] **Damage:** wounds, pain and status effects.
 - [ ] **Items:** loot, crafting, carrying limits.
 - [x] **Movement:** gridless, click-to-move and mouse looking (2026-12-20).
 - [ ] **Director:** which events it can fire, and when.
 - [ ] **Hosting:** a player hosts or a dedicated server.
-- [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the turn clock.
-- [ ] **Tuning:** conditional penalties and the turn timer.
+- [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the clock.
+- [ ] **Tuning:** conditional penalties and the decision timer.
 
 ## Decision log
 
@@ -203,6 +240,17 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-20 | Object and action data in plain text files (JSON) | Godot resources were rejected: slow bulk edits, harder diffs |
+| 2026-12-20 | Objects carry only properties; actions state their requirements | Objects listing their allowed actions was rejected |
+| 2026-12-20 | All nine rulebook stats kept in the data, 1 to 10, modifier = stat − 4 | The slice uses five of them |
+| 2026-12-20 | Actions landing on the same tick: a tiebreak roll with contextual modifiers | Both-happen was recommended and rejected; specifics later |
+| 2026-12-20 | No fixed turns: each action has its own duration; movement and general action run on two tracks | Pedro: a fight step feels like ~1 s, a walk takes as long as the walk |
+| 2026-12-20 | Presentation events plus a debug view with placeholder shapes and floating text | No art yet; animations later consume the same events |
+| 2026-12-20 | Spatial chunks from the start | Maps will be big and dense |
+| 2026-12-20 | Maps built from pieces with open-ended properties; terrain mostly flat | One source for the 3D world and the 2D drawing |
+| 2026-12-20 | Drawn as 2D sprites over a hidden 3D world | A 3D scene rendered as pixel art was recommended and rejected |
+| 2026-12-20 | Sight fully simulated in 3D; sound muffled through walls and floors | Sight reaches wherever it physically can |
+| 2026-12-20 | Continuous height; multi-story building in the vertical slice | Separate floor layers were recommended and rejected |
 | 2026-12-20 | WASD only in interactive cutscenes, a separate system built after the slice | Main game uses click-to-move, the terminal and mouse looking |
 | 2026-12-20 | Gridless movement: exact positions, distances for every range | A 1 m grid was recommended and rejected |
 | 2026-12-20 | One clock for the whole match; separate clocks dropped | Simpler; a slow player makes everyone wait, up to the timer |

@@ -15,17 +15,21 @@ Online PvP game in Godot, based on a tabletop RPG Pedro played with friends sinc
 ## Core design decisions
 
 - Server-authoritative multiplayer; each client receives only what its character perceives.
-- Everything is turn-based on one clock for the whole match, at 1 in-game second per real second, with no fast-forward. Players premove (queue turns ahead). An event that no queued conditional covers interrupts the queue. An empty queue plus a timer means the character waits.
-- Turn: 1 movement + 1 general action; looking is free; all choices resolve together.
-- Movement is gridless: exact positions, distances for ranges. Controls: click-to-move, terminal, the mouse sets where the character looks. WASD only in interactive cutscenes, a separate system.
+- One clock for the whole match, in small ticks, at 1 in-game second per real second, with no fast-forward. No fixed turns: every order lasts its own duration. Players premove (queue orders ahead) and are asked for an order only when the current one ends. An event that no queued conditional covers interrupts the queue. An empty queue plus a timer means the character waits.
+- Each character runs two tracks side by side: movement and general action; looking is free.
+- The server simulates a continuous 3D world (any height, sight by 3D raycasts, sound muffled by walls and floors); clients draw it as 2D pixel art. Movement is gridless: exact positions, distances for ranges. Controls: click-to-move, terminal, the mouse sets where the character looks. WASD only in interactive cutscenes, a separate system.
 - Every input (click, button, terminal command) becomes the same internal order (Command pattern). The terminal parses a plain-English grammar.
 - Conditionals: `when ...: ...; otherwise: ...`, checked top to bottom, with a roll penalty per condition.
-- Objects and actions are described as data (properties, requirements, effects), not code for every pair.
-- Art: 2D pixel art, top-down 3/4 view, gray silhouette characters, lighting as a main pillar. 16 px = 1 m is under consideration, not decided.
+- Objects and actions are described as data (properties, requirements, effects), not code for every pair. Expect many properties per object; keep the property set open-ended.
+- Maps are built from pieces (footprint, base and top height, properties, sprite); an editor script generates the 3D collision and navmesh. Terrain is mostly flat; maps are mostly indoors.
+- Maps will be big and dense: design for spatial chunks and optimization from the start.
+- Little or no art yet. The simulation emits presentation events (who did what, where, result); a debug view shows them as placeholder shapes and floating text. Animations, sounds and logs later consume the same events.
+- Art: 2D pixel art (not 3D rendered to look like pixel art), top-down 3/4 view, gray silhouette characters, lighting as a main pillar. 16 px = 1 m is under consideration, not decided.
 
 ## Working with Pedro
 
 - Discuss design questions before deciding them; don't settle open design points silently.
+- Keep design questions small: one or two at a time, a short recommendation, short options. Long multi-part questions are hard to follow.
 - Guided tasks: one step at a time, and wait for the result before the next one.
 - Put every command he should run in its own code block, even if used before.
 - Git: when Pedro says "commit", run it yourself: check `git status`, add explicit paths, commit, push once a remote exists. Ask only if something looks wrong.

@@ -1,0 +1,173 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://map/piece.gd" id="1"]
+
+[node name="TestHouse" type="Node2D"]
+
+[node name="Ground" type="Node2D" parent="."]
+position = Vector2(80, 64)
+script = ExtResource("1")
+type = "ground"
+size = Vector2(30, 28)
+base = -0.2
+top = 0
+
+[node name="G_WallN" type="Node2D" parent="."]
+position = Vector2(80, 1.6)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(10, 0.2)
+base = 0
+top = 3
+
+[node name="G_WallS_W" type="Node2D" parent="."]
+position = Vector2(36, 126.4)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(4.5, 0.2)
+base = 0
+top = 3
+
+[node name="G_WallS_E" type="Node2D" parent="."]
+position = Vector2(124, 126.4)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(4.5, 0.2)
+base = 0
+top = 3
+
+[node name="G_WallW" type="Node2D" parent="."]
+position = Vector2(1.6, 64)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 8)
+base = 0
+top = 3
+
+[node name="G_WallE" type="Node2D" parent="."]
+position = Vector2(158.4, 64)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 8)
+base = 0
+top = 3
+
+[node name="G_InnerN" type="Node2D" parent="."]
+position = Vector2(80, 28)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 3.5)
+base = 0
+top = 3
+
+[node name="G_InnerS" type="Node2D" parent="."]
+position = Vector2(80, 100)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 3.5)
+base = 0
+top = 3
+
+[node name="Stairs" type="Node2D" parent="."]
+position = Vector2(40, 16)
+script = ExtResource("1")
+type = "stairs"
+size = Vector2(4, 1.2)
+base = 0
+top = 3.2
+
+[node name="Crate" type="Node2D" parent="."]
+position = Vector2(120, 80)
+script = ExtResource("1")
+type = "crate"
+size = Vector2(1, 1)
+base = 0
+top = 0.8
+
+[node name="SlabA" type="Node2D" parent="."]
+position = Vector2(80, 76.8)
+script = ExtResource("1")
+type = "slab"
+size = Vector2(10, 6.4)
+base = 3
+top = 3.2
+
+[node name="SlabB" type="Node2D" parent="."]
+position = Vector2(116, 12.8)
+script = ExtResource("1")
+type = "slab"
+size = Vector2(5.5, 1.6)
+base = 3
+top = 3.2
+
+[node name="U_WallN" type="Node2D" parent="."]
+position = Vector2(80, 1.6)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(10, 0.2)
+base = 3.2
+top = 6.2
+
+[node name="U_WallS" type="Node2D" parent="."]
+position = Vector2(80, 126.4)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(10, 0.2)
+base = 3.2
+top = 6.2
+
+[node name="U_WallW" type="Node2D" parent="."]
+position = Vector2(1.6, 64)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 8)
+base = 3.2
+top = 6.2
+
+[node name="U_WallE_N" type="Node2D" parent="."]
+position = Vector2(158.4, 24)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 3)
+base = 3.2
+top = 6.2
+
+[node name="U_WallE_S" type="Node2D" parent="."]
+position = Vector2(158.4, 104)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 3)
+base = 3.2
+top = 6.2
+
+[node name="U_Sill" type="Node2D" parent="."]
+position = Vector2(158.4, 64)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 2)
+base = 3.2
+top = 4.2
+
+[node name="U_Window" type="Node2D" parent="."]
+position = Vector2(158.4, 64)
+script = ExtResource("1")
+type = "window"
+size = Vector2(0.2, 2)
+base = 4.2
+top = 5.7
+
+[node name="U_Lintel" type="Node2D" parent="."]
+position = Vector2(158.4, 64)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(0.2, 2)
+base = 5.7
+top = 6.2
+
+[node name="Roof" type="Node2D" parent="."]
+position = Vector2(80, 64)
+script = ExtResource("1")
+type = "slab"
+size = Vector2(10, 8)
+base = 6.2
+top = 6.4
