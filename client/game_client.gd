@@ -80,6 +80,8 @@ func _update_view(delta: float) -> void:
 		_shown[c.id] = s
 		d.pos = s.pos
 		d.facing = s.facing
+		if c.id == me_id:
+			_attach_to(d, c.pos, s.pos)
 		if c.id != me_id:
 			seen.append(c.id)
 		shown.append(d)
@@ -90,6 +92,21 @@ func _update_view(delta: float) -> void:
 	if waiting == "you":
 		waiting = "you (%.0f s)" % maxf(state.timer, 0)
 	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nYou: %s" % [state.t, waiting if waiting else "nobody", state.me.queue]
+
+
+## Routes and looks that start at the server's position start at the smoothed one instead.
+func _attach_to(d: Dictionary, raw: Vector3, smooth: Vector3) -> void:
+	var plans := []
+	for plan: PackedVector3Array in d.plans:
+		var p := plan.duplicate()
+		if not p.is_empty() and p[0] == raw:
+			p[0] = smooth
+		plans.append(p)
+	d.plans = plans
+	var looks := []
+	for pair in d.looks:
+		looks.append([smooth if pair[0] == raw else pair[0], pair[1]])
+	d.looks = looks
 
 
 func _exit_tree() -> void:

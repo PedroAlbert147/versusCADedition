@@ -84,7 +84,7 @@ func _draw_looks(ch: Dictionary) -> void:
 
 func _dashed_look(from: Vector3, to: Vector3, col: Color) -> void:
 	var a := project(from)
-	var b := project(Vector3(to.x, from.y, to.z))
+	var b := project(to)
 	draw_dashed_line(a, b, col, 1.5, 6.0)
 	draw_circle(b, 4.0, col)
 
