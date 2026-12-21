@@ -1,0 +1,42 @@
+{
+	"room": { "tiny": 1, "small": 2, "medium": 4, "large": 8 },
+	"tiers": { "common": [1, 5], "uncommon": [6, 8], "rare": [9, 9] },
+	"items": {
+		"cloth": { "label": "Cloth", "size": "small", "weight": 0.2, "tier": "common" },
+		"gunpowder": { "label": "Gunpowder", "size": "tiny", "weight": 0.1, "tier": "common" },
+		"pipe": { "label": "Pipe", "size": "large", "weight": 1.5, "tier": "common" },
+		"planks": { "label": "Wood planks", "size": "large", "weight": 3.0, "tier": "common" },
+		"scrap_metal": { "label": "Scrap metal", "size": "small", "weight": 0.5, "tier": "common" },
+		"trash": { "label": "Useless trash", "size": "small", "weight": 0.1, "tier": "common" },
+		"antibiotic": { "label": "Antibiotic", "size": "tiny", "weight": 0.05, "tier": "uncommon" },
+		"bandage": { "label": "Bandage", "size": "tiny", "weight": 0.05, "tier": "uncommon" },
+		"bat": { "label": "Bat", "size": "large", "weight": 1.0, "tier": "uncommon" },
+		"bear_trap": { "label": "Bear trap", "size": "large", "weight": 5.0, "tier": "uncommon" },
+		"flashlight": { "label": "Flashlight", "size": "medium", "weight": 0.4, "tier": "uncommon" },
+		"knife": { "label": "Knife", "size": "small", "weight": 0.2, "tier": "uncommon" },
+		"lock": { "label": "Lock", "size": "small", "weight": 0.3, "tier": "uncommon" },
+		"painkiller": { "label": "Painkiller", "size": "tiny", "weight": 0.05, "tier": "uncommon" },
+		"pistol_ammo": { "label": "Pistol round", "size": "tiny", "weight": 0.02, "tier": "uncommon" },
+		"revolver_ammo": { "label": "Revolver round", "size": "tiny", "weight": 0.02, "tier": "uncommon" },
+		"rifle_ammo": { "label": "Rifle round", "size": "tiny", "weight": 0.03, "tier": "uncommon" },
+		"smg_ammo": { "label": "SMG round", "size": "tiny", "weight": 0.02, "tier": "uncommon" },
+		"shotgun_ammo": { "label": "Shotgun shell", "size": "tiny", "weight": 0.04, "tier": "uncommon" },
+		"axe": { "label": "Axe", "size": "large", "weight": 2.0, "tier": "rare" },
+		"helmet": { "label": "Ballistic helmet", "size": "large", "weight": 1.5, "tier": "rare" },
+		"vest": { "label": "Ballistic vest", "size": "large", "weight": 4.0, "tier": "rare" },
+		"crowbar": { "label": "Crowbar", "size": "large", "weight": 1.5, "tier": "rare" },
+		"lockpick": { "label": "Lockpick", "size": "tiny", "weight": 0.05, "tier": "rare" },
+		"machete": { "label": "Machete", "size": "large", "weight": 0.8, "tier": "rare" },
+		"medic_kit": { "label": "Medic kit", "size": "medium", "weight": 1.0, "tier": "rare" },
+		"mine": { "label": "Mine", "size": "medium", "weight": 1.0, "tier": "rare" },
+		"night_vision": { "label": "Night vision goggles", "size": "medium", "weight": 0.5, "tier": "rare" }
+	},
+	"clothing": {
+		"jeans": { "label": "Jeans", "pockets": [
+			{ "name": "jeans front left", "size": "small" }, { "name": "jeans front right", "size": "small" },
+			{ "name": "jeans back left", "size": "small" }, { "name": "jeans back right", "size": "small" } ] },
+		"jacket": { "label": "Jacket", "pockets": [
+			{ "name": "jacket front left", "size": "medium" }, { "name": "jacket front right", "size": "medium" },
+			{ "name": "jacket inner left", "size": "small" }, { "name": "jacket inner right", "size": "small" } ] }
+	}
+}

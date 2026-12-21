@@ -82,6 +82,7 @@ The whole match runs on one clock, and every order takes as long as it actually 
   - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
   - **Recovery survives a hit:** a hit clears the queue, but an action that has already landed keeps running to its end, so a fast attack still leaves its user open for the rest of its cost.
   - **Hitstun:** a hit also stuns the target: nothing new starts until it ends (actions already landed keep running, and interrupts don't cancel it). By default it lasts the rest of the attack's cost after it lands (0.8 s for a punch), so attacker and target are free at the same moment; an action can set its own `stun` in the data. Without it, landing a hit left the attacker in recovery while the target could answer at once.
+  - **A block that holds frees the defender at once:** the guard ends the moment it stops an attack, while the attacker is still recovering (about 0.8 s after a punch), so reading an attack right earns a counter. Without it, every exchange after a hit started even and a fight became a loop of coin flips. A hit through a guard shows as "guard broken" with both rolls.
   - **Hit cooldown (anti-stunlock):** after a hit interrupts a character, further hits within 1 s (placeholder) still wound but don't interrupt or stun, so a stream of hits can't keep someone from acting.
   - **Same tick:** attacks landing on the same tick resolve in tiebreak order (d20 plus the attack's stat modifier, then the higher stat, then chance); an attacker hit first is interrupted, so their attack never lands.
 - **Accepted cost:** one slow player makes everyone wait, up to the timer. Separate clocks per group were considered and dropped for one clock.
@@ -123,6 +124,13 @@ Maps are built from pieces, and one set of pieces gives both the server’s 3D w
 - **Build step:** a Godot editor script generates the 3D collision world and the navigation mesh from the pieces.
 - **Terrain:** mostly flat; maps are mostly indoors. Freeform slopes would need a separate height-map piece later.
 - **Size:** maps will be big and dense, so the world is split into spatial chunks from the start: map data, simulation and perception queries work per chunk, and clients receive only nearby chunks. Details are open.
+
+## Loot and carrying
+
+- **Containers** (the crate for now) are lootable objects. **Search** (3 s) shows what one holds, to the searcher only. The first search decides the contents with the rulebook's rule: round((Luck modifier + d20 / 2) / 2) items, each drawn by a d9 from a tier (1–5 common, 6–8 uncommon, 9 rare), then evenly within the tier. Later searchers find whatever is left.
+- **Swap** is one action of fixed duration (2 s), however many items move: in a panel the player ticks what to take and what to leave, and the choice becomes a single drafted step. When it lands, left items go in first, then taken items come out; items already gone, or that don't fit, are skipped and reported.
+- **Carrying:** weight is capped by Force (placeholder 5 kg per point, a hard cap: what would go over stays). Space comes from worn clothing: each piece has pockets of a size (jeans: 4 small; jacket: 2 medium, 2 small). Room by size: tiny 1, small 2, medium 4, large 8; an item takes room by its size and fits no pocket smaller than itself. A taken item goes to the smallest pocket it fits, else the hands, which hold one item of any size.
+- **Items** are data (`data/items.json`): label, size, weight, tier. The list is the rulebook's loot tiers; sizes and weights are placeholders, and items have no effects yet.
 
 ## Feedback without art
 
@@ -267,7 +275,7 @@ These topics are not designed yet.
 - [ ] **Action durations:** values per action, and how stats change them.
 - [ ] **Expertises:** when they apply, with no referee to decide.
 - [ ] **Damage:** wounds, pain and status effects.
-- [ ] **Items:** loot, crafting, carrying limits.
+- [ ] **Items:** crafting, item effects, clothing changes, soft or hard weight limit (hard cap for now).
 - [x] **Movement:** gridless, click-to-move, look orders (2026-12-20, looking revised 2026-12-21).
 - [ ] **Director:** which events it can fire, and when.
 - [ ] **Hosting:** a player hosts or a dedicated server.
@@ -286,6 +294,9 @@ Newest first.
 | Date | Decision | Note |
 | --- | --- | --- |
 | 2026-12-21 | A landed action keeps its recovery through a hit; a hit interrupts at most once per second; attacks can be ordered 0.5 m beyond reach plus leeway | Pedro's playtest: punches traded every 0.2 s because hits cancelled recovery; near misses of punch range were frustrating; stunlocks by spamming punches |
+| 2026-12-21 | A successful block ends the guard at once, freeing the defender while the attacker recovers | Pedro's playtest: after a hit both fighters were free together, so nothing broke the loop; a parry action that stuns was the alternative |
+| 2026-12-21 | Loot: contents decided on the first search with the searcher's Luck; search reveals, then one fixed-duration swap moves any number of items | Pedro: keeps Luck meaningful; arranging items is one action whatever is moved |
+| 2026-12-21 | Carrying: weight capped by Force; space from pockets in worn clothing, sized tiny to large; hands hold one item of any size | Pedro: a simulated version of "what could they reasonably carry"; one item in hands keeps it simple |
 | 2026-12-21 | A hit stuns the target for the rest of the attack's cost (per-action `stun` overrides) | Pedro's playtest: landing a hit let the target answer at once while the attacker was still recovering |
 | 2026-12-21 | Tracking carries into new orders after the queue runs out | Pedro's playtest: running from Bruno meant re-ordering the look after every batch |
 | 2026-12-21 | Interrupting on sight is a per-player setting, on by default; only someone not seen in the last 3 s counts | Pedro: players choose whether seeing someone stops them; the memory avoids repeated stops when someone steps briefly out of view |

@@ -12,6 +12,9 @@ var rotation: float
 var base: float
 var top: float
 var state := {}
+## A container's items, decided on its first search (null until then). Not part of the state:
+## only those who search it learn what it holds.
+var contents: Variant = null
 var body: StaticBody3D
 
 
@@ -49,7 +52,7 @@ func set_state(changes: Dictionary) -> void:
 func layer() -> int:
 	var t := kind()
 	var blocking: bool = not state.get("open", false)
-	var stateful := t.has("state")
+	var stateful: bool = t.has("state") or t.get("lootable", false)
 	var out := WorldBuilder.LAYER_PICK if stateful else 0
 	if stateful and t.blocks_movement:
 		out |= WorldBuilder.LAYER_NAV_BLOCK

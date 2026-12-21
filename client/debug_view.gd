@@ -29,6 +29,7 @@ var dev := DevPanel.new()
 var dev_button := Button.new()
 ## Player settings, until the UI pass.
 var sight_button := Button.new()
+var swap_panel := SwapPanel.new()
 var allow_tab := true
 var _menu: Control
 
@@ -71,6 +72,9 @@ func _ready() -> void:
 	ui.add_child(sight_button)
 	sight_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	sight_button.position.y -= 40
+	swap_panel.visible = false
+	ui.add_child(swap_panel)
+	swap_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	dev.visible = false
 	ui.add_child(dev)
 	dev.alignment = FlowContainer.ALIGNMENT_END

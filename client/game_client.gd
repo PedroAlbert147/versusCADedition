@@ -18,6 +18,8 @@ var state := {}
 var draft: Array[Dictionary] = []
 var nav_ready := false
 var show_ghosts := false
+## What each searched container held when last near it (name: items).
+var containers := {}
 ## The match clock as the client estimates it between updates, for fight timings.
 var clock := 0.0
 var _shown := {}
@@ -73,9 +75,27 @@ func _on_object(object_name: String, screen: Vector2) -> void:
 	var entries := [["Look at the %s" % obj.label(), func(): draft.append({ type = "look", at = at })]]
 	for a in Actions.available(obj, _predicted(obj), _draft_end()):
 		var action: String = a
+		if action == "swap":
+			if containers.has(object_name):
+				entries.append(["%s the %s..." % [Actions.all()[a].label, obj.label()], func(): _open_swap(object_name)])
+			continue
 		entries.append(["%s the %s" % [Actions.all()[a].label, obj.label()],
 			func(): draft.append({ type = "action", action = action, object = object_name, at = at })])
 	view.show_menu(screen, entries)
+
+
+## The swap panel for a searched container; its choice becomes one drafted swap.
+func _open_swap(object_name: String) -> void:
+	var obj: WorldObject = objects[object_name]
+	var carried: Array = [] if state.me.hands.is_empty() else [state.me.hands]
+	for p in state.me.pockets:
+		carried.append_array(p.items)
+	for c in view.swap_panel.chosen.get_connections():
+		view.swap_panel.chosen.disconnect(c.callable)
+	view.swap_panel.chosen.connect(func(take, leave):
+		if not (take.is_empty() and leave.is_empty()):
+			draft.append({ type = "action", action = "swap", object = object_name, at = obj.point(), take = take, leave = leave }))
+	view.swap_panel.open(obj.label(), containers[object_name], carried)
 
 
 ## An object's properties as they will be after the queued and drafted actions on it.
@@ -217,6 +237,7 @@ func _handle(msg: Dictionary) -> void:
 			for object_name in msg.get("objects", {}):
 				if objects.has(object_name):
 					objects[object_name].set_state(msg.objects[object_name])
+			containers.merge(msg.get("containers", {}), true)
 			for e in msg.events:
 				if e.kind == "interrupted" and e.actor == me_id and not state.me.autopilot:
 					_redraft(e.cancelled)
@@ -273,8 +294,15 @@ func _update_view(delta: float) -> void:
 	var hurt := []
 	for part in state.me.wounds:
 		hurt.append("%s %d" % [part, state.me.wounds[part]])
-	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nYou: %s\nDraft: %s\nWounds: %s" % [
-		state.t, waiting if waiting else "nobody", state.me.queue, sketch, ", ".join(hurt) if hurt else "none"]
+	var carrying := []
+	if not state.me.hands.is_empty():
+		carrying.append("%s in hand" % Items.label(state.me.hands))
+	for p in state.me.pockets:
+		for item in p.items:
+			carrying.append("%s (%s)" % [Items.label(item), p.name])
+	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nYou: %s\nDraft: %s\nWounds: %s\nCarrying %.1f/%.0f kg: %s" % [
+		state.t, waiting if waiting else "nobody", state.me.queue, sketch, ", ".join(hurt) if hurt else "none",
+		state.me.weight, state.me.weight_limit, ", ".join(carrying) if carrying else "nothing"]
 
 
 ## The draft as the view draws it: routes, looks from the waypoint where each one sits, and tags

@@ -33,6 +33,57 @@ var wounds := {}
 var stop_on_sight := true
 ## When each character was last seen (id: time).
 var last_seen := {}
+var worn := ["jeans", "jacket"]
+var pockets := Items.pockets_of(worn)
+## The one item in the hands, or empty.
+var hands := {}
+## Containers this character has searched (names).
+var searched := {}
+
+
+func carried() -> Array:
+	var out := [] if hands.is_empty() else [hands]
+	for p in pockets:
+		out.append_array(p.items)
+	return out
+
+
+func weight_limit() -> float:
+	return stats.force * Items.KG_PER_FORCE
+
+
+## Puts an item in the smallest pocket it fits, else in empty hands; returns where, or "" when it
+## doesn't fit or is too heavy.
+func place(item: Dictionary) -> String:
+	if Items.weight(carried()) + Items.info(item).weight > weight_limit() + 0.0001:
+		return ""
+	var need := Items.room(Items.info(item).size)
+	var best: Dictionary = {}
+	for p in pockets:
+		var size := Items.room(p.size)
+		if need <= size and Items.used(p) + need <= size and (best.is_empty() or size < Items.room(best.size)):
+			best = p
+	if not best.is_empty():
+		best.items.append(item)
+		return best.name
+	if hands.is_empty():
+		hands = item
+		return "hands"
+	return ""
+
+
+## Takes an item out of a pocket or the hands by id; empty if not carried.
+func remove(id: int) -> Dictionary:
+	if hands.get("id") == id:
+		var item := hands
+		hands = {}
+		return item
+	for p in pockets:
+		for item in p.items:
+			if item.id == id:
+				p.items.erase(item)
+				return item
+	return {}
 
 
 func stunned() -> bool:
@@ -71,6 +122,9 @@ func cancel(sim: Simulation) -> Array:
 			look = o.look
 		elif o is ActionOrder:
 			var step := { type = "action", action = o.action }
+			if o.action == "swap":
+				step.take = o.take.duplicate()
+				step.leave = o.leave.duplicate()
 			if o.object:
 				step.object = o.object
 			elif o.target >= 0:
@@ -166,6 +220,8 @@ func snapshot(sim: Simulation) -> Dictionary:
 		if not tracks[track].is_empty():
 			queue.append("%s: %s" % [track, ", then ".join(tracks[track].map(func(o): return o.describe()))])
 	return {
+		hands = hands.duplicate(), pockets = pockets.duplicate(true),
+		weight = Items.weight(carried()), weight_limit = weight_limit(),
 		tracking = track_id, steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
 		plans = plans, looks = looks, queue = " | ".join(queue) if queue else "nothing",

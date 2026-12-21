@@ -173,7 +173,16 @@ func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3) -> ActionOrd
 		"object":
 			var obj = sim.objects.get(step.get("object"))
 			if obj is WorldObject and Actions.in_reach(action, obj, waypoint):
-				return ActionOrder.new(action, obj.name)
+				var o := ActionOrder.new(action, obj.name)
+				if action == "swap":
+					var take = step.get("take", [])
+					var leave = step.get("leave", [])
+					if not (take is Array and leave is Array and ch.searched.has(obj.name)) \
+							or (take + leave).any(func(id): return not id is int):
+						return null
+					o.take = take
+					o.leave = leave
+				return o
 		"character":
 			var target = step.get("target")
 			if target is int and ch.seen.has(target) and Actions.can_order(action, waypoint, sim.characters[target].pos):
@@ -218,7 +227,7 @@ func _send_state(id: int) -> void:
 	var waiting := "you" if ch.idle() else ("another player" if not sim.waiting_for().is_empty() else "")
 	_send(id, { type = "state", t = sim.time, me = ch.snapshot(sim), others = others,
 		waiting = waiting, timer = ch.timer, events = outbox[id], dev = _dev_data(id),
-		objects = sim.known_objects(ch) })
+		objects = sim.known_objects(ch), containers = sim.known_contents(ch) })
 	outbox[id] = []
 
 

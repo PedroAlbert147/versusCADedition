@@ -181,6 +181,22 @@ func _ready() -> void:
 		break
 	out.append(["A hit stuns until the attacker's recovery ends", stunned.size() == 3 and stunned[1] == 8])
 	_run(sim, 10)
+	var freed := []
+	for i in 40:
+		_reset(ana, bruno)
+		events.clear()
+		sim.order(bruno, ActionOrder.new("block"))
+		sim.order(ana, ActionOrder.new("punch", bruno.id))
+		_run(sim, 2)
+		var atk: Array = _attacks(events)
+		if atk.is_empty() or atk[0].result != "blocked":
+			_run(sim, 10)
+			continue
+		_run(sim, 1)
+		freed = [bruno.idle(), ana.idle()]
+		_run(sim, 10)
+		break
+	out.append(["A block that holds frees the defender at once", freed == [true, false]])
 	out.append(["...and lands if the target is in reach at impact", not landed.is_empty() and landed[-1].result != "out of reach"])
 	_run(sim, 8)
 

@@ -200,7 +200,8 @@ func interrupt(ch: SimCharacter, why: String, data := {}) -> void:
 
 
 ## An attack landing: it needs the target within reach plus leeway. A target whose guard is up
-## against it, and who sees the attacker, contests it (Versus: the defender wins ties); otherwise
+## against it, and who sees the attacker, contests it (Versus: the defender wins ties; a guard that
+## holds ends at once, freeing the defender while the attacker recovers); otherwise
 ## only a natural 1 misses. A hit wounds a random body part, interrupts the target and stuns them
 ## (Actions.stun), unless a hit already did within HIT_COOLDOWN.
 func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = null) -> void:
@@ -231,6 +232,7 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 		e.defended_with = guard.action
 		if defence >= attack:
 			e.result = "blocked"
+			guard.ended = true
 			emit_event("attack", attacker, e, to)
 			return
 	elif die == 1:
@@ -279,6 +281,53 @@ func known_objects(ch: SimCharacter) -> Dictionary:
 			continue
 		if obj.distance_to(ch.pos) < 1.5 or Perception.can_see_object(space, ch.pos, ch.facing, 30.0 * ch.stats.perception, obj):
 			out[obj.name] = obj.state.duplicate()
+	return out
+
+
+## Search: the first search of a container decides its contents from the searcher's Luck. The
+## searcher learns what it holds; only they are told.
+func do_search(ch: SimCharacter, o: ActionOrder) -> void:
+	var obj: WorldObject = objects[o.object]
+	if obj.contents == null:
+		obj.contents = Items.generate(rng, int(ch.stats.luck))
+	ch.searched[obj.name] = true
+	emit_event("searched", ch, { object = obj.label(), found = obj.contents.map(func(i): return Items.label(i)) }, [ch.id])
+
+
+## Swap: everything chosen to leave goes in, then everything chosen to take comes out, each to the
+## smallest pocket it fits or the hands. Items already gone, or that don't fit, are skipped.
+func do_swap(ch: SimCharacter, o: ActionOrder) -> void:
+	var obj: WorldObject = objects[o.object]
+	var e := { object = obj.label(), took = [], left = [], missing = [], no_room = [] }
+	for id in o.leave:
+		var item := ch.remove(int(id))
+		if not item.is_empty():
+			obj.contents.append(item)
+			e.left.append(Items.label(item))
+	for id in o.take:
+		var found: Dictionary = {}
+		for item in obj.contents:
+			if item.id == int(id):
+				found = item
+		if found.is_empty():
+			e.missing.append(id)
+			continue
+		var where := ch.place(found)
+		if where:
+			obj.contents.erase(found)
+			e.took.append("%s (%s)" % [Items.label(found), where])
+		else:
+			e.no_room.append(Items.label(found))
+	emit_event("swapped", ch, e, [ch.id])
+
+
+## What a character knows each searched container holds, sent while they are within reach of it.
+func known_contents(ch: SimCharacter) -> Dictionary:
+	var out := {}
+	for name in ch.searched:
+		var obj: WorldObject = objects[name]
+		if obj.distance_to(ch.pos) < 1.5:
+			out[name] = obj.contents.duplicate(true)
 	return out
 
 

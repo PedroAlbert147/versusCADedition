@@ -13,6 +13,11 @@ var landed := false
 ## For an attack: its impact has been resolved (until then a hit on the attacker still stops it).
 var struck := false
 var failed := false
+## Ends at the next step: a guard that has stopped an attack frees its user at once.
+var ended := false
+## For a swap: item ids to take from the container and to leave in it.
+var take := []
+var leave := []
 
 
 ## on: an object name, a character id, or null for the actor itself.
@@ -39,6 +44,8 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 			why = "too far"
 		elif not Actions.fits(action, obj.props()):
 			why = "can't now"
+		elif action == "swap" and not ch.searched.has(object):
+			why = "search it first"
 	elif target >= 0:
 		what = sim.characters[target].name
 		target_name = what
@@ -69,12 +76,14 @@ func _audience(sim: Simulation, ch: SimCharacter) -> Array:
 
 
 func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
-	if failed:
+	if failed or ended:
 		return true
 	elapsed += dt
 	if not landed and elapsed >= Actions.lands(action) - 0.0001:
 		landed = true
-		if object:
+		if data().has("does"):
+			sim.call("do_" + data().does, ch, self)
+		elif object:
 			sim.objects[object].set_state(data().get("effects", {}))
 		elif data().get("kind") == "attack":
 			sim.impacts.append([ch, self])

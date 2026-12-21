@@ -52,6 +52,9 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 				"hit":
 					text = "-%d" % e.damage
 					sub = e.part
+					if e.has("defence"):
+						kind = "broken"
+						sub = "guard broken %d vs %d · %s" % [e.defence, e.attack, e.part]
 					if e.has("stun"):
 						stuns = stuns.filter(func(s): return s.id != e.target)
 						stuns.append({ id = e.target, start = e.t, until = e.t + e.stun })
@@ -62,6 +65,7 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 				"blocked":
 					text = "BLOCKED"
 					sub = "%d vs %d" % [e.defence, e.attack]
+					guards = guards.filter(func(g): return g.id != e.target)
 				"missed":
 					text = "MISS"
 				_:
@@ -79,7 +83,7 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 
 func _log(e: Dictionary, roster: Dictionary) -> void:
 	var col := { hit = HIT, blocked = GUARD }.get(e.result, MISS) as Color
-	var result: String = { hit = "HIT %s -%d" % [e.get("part", ""), e.get("damage", 0)],
+	var result: String = { hit = ("GUARD BROKEN, " if e.has("defence") else "") + "HIT %s -%d" % [e.get("part", ""), e.get("damage", 0)],
 		blocked = "BLOCKED", missed = "MISS", }.get(e.result, "OUT OF REACH")
 	var rolls := "%d vs %d" % [e.defence, e.attack] if e.has("defence") else ("%d" % e.attack if e.has("attack") else "")
 	lines.push_front("[color=#888]%.1f[/color]  %s [color=#aaa]%s[/color] %s  [color=#%s]%s[/color]  [color=#888]%s[/color]" % [
@@ -198,7 +202,10 @@ func _draw_burst(b: Dictionary) -> void:
 		away = (centre - _at(b.from, b.pos, 1.0)).normalized() * PUSH
 	var text_at := centre + away
 	match b.kind:
-		"hit":
+		"hit", "broken":
+			if b.kind == "broken":
+				draw_arc(centre, (0.6 + 0.4 * k) * WorldView.SCALE, -PI * 0.8, -PI * 0.2, 12, Color(GUARD, fade * 0.8), 3.0)
+				draw_arc(centre, (0.6 + 0.4 * k) * WorldView.SCALE, PI * 0.2, PI * 0.8, 12, Color(GUARD, fade * 0.8), 3.0)
 			var r := lerpf(0.25, 0.7, minf(age / 0.25, 1.0)) * WorldView.SCALE
 			var star := PackedVector2Array()
 			for i in 20:
