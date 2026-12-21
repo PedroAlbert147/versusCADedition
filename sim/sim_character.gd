@@ -10,6 +10,8 @@ var pos: Vector3
 var facing := 0.0
 var look_target: Variant = null
 var track_id := -1
+## When a hit last interrupted this character.
+var hit_at := -INF
 var track_seen := false
 var track_last := Vector3.ZERO
 var track_vel := Vector3.ZERO
@@ -33,6 +35,10 @@ var stop_on_sight := true
 var last_seen := {}
 
 
+func stunned() -> bool:
+	return not tracks.move.is_empty() and tracks.move[0] is StunOrder
+
+
 func idle() -> bool:
 	return tracks.move.is_empty() and tracks.act.is_empty()
 
@@ -44,7 +50,11 @@ func cancel(sim: Simulation) -> Array:
 	all.sort_custom(func(x, y): return x.seq < y.seq)
 	var out := []
 	var look: Variant = null
+	var kept := []
 	for o: Order in all:
+		if o is StunOrder or o is ActionOrder and o.landed and (o.struck or o.data().get("kind") != "attack"):
+			kept.append(o)
+			continue
 		o.cancelled = true
 		o.done = true
 		if o is WalkOrder:
@@ -66,8 +76,8 @@ func cancel(sim: Simulation) -> Array:
 			elif o.target >= 0:
 				step.target = o.target
 			out.append(step)
-	tracks.move.clear()
-	tracks.act.clear()
+	tracks.move.assign(kept.filter(func(o): return o is StunOrder))
+	tracks.act.assign(kept.filter(func(o): return o is ActionOrder))
 	move_dir = Vector3.ZERO
 	timer = sim.decision_time
 	return out
@@ -156,7 +166,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 		if not tracks[track].is_empty():
 			queue.append("%s: %s" % [track, ", then ".join(tracks[track].map(func(o): return o.describe()))])
 	return {
-		steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
+		tracking = track_id, steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
 		plans = plans, looks = looks, queue = " | ".join(queue) if queue else "nothing",
 	}

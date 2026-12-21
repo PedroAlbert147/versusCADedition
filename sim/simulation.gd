@@ -14,6 +14,9 @@ const TURN_SPEED := TAU
 const TRACK_GRACE := 1.0
 ## Seeing someone interrupts only if they weren't seen within this many seconds.
 const SIGHT_MEMORY := 3.0
+## After a hit interrupts a character, further hits for this long wound but don't interrupt,
+## so a character can't be kept from acting by a stream of hits.
+const HIT_COOLDOWN := 1.0
 const STEP_INTERVAL := 1.0
 const FOOTSTEP_LOUDNESS := 45.0
 const HEAR_REPEAT := 3.0
@@ -86,6 +89,8 @@ func _tick() -> void:
 			if queue.is_empty():
 				continue
 			var o: Order = queue[0]
+			if ch.stunned() and not o is StunOrder and not o.started:
+				continue
 			if o.after and not o.after.done:
 				continue
 			if not o.started:
@@ -182,6 +187,7 @@ func _resolve_impacts() -> void:
 	for k in keyed:
 		var o: ActionOrder = k[3][1]
 		if not o.cancelled:
+			o.struck = true
 			resolve_attack(k[3][0], o, k[0] if keyed.size() > 1 else null)
 
 
@@ -195,7 +201,8 @@ func interrupt(ch: SimCharacter, why: String, data := {}) -> void:
 
 ## An attack landing: it needs the target within reach plus leeway. A target whose guard is up
 ## against it, and who sees the attacker, contests it (Versus: the defender wins ties); otherwise
-## only a natural 1 misses. A hit wounds a random body part and interrupts the target.
+## only a natural 1 misses. A hit wounds a random body part, interrupts the target and stuns them
+## (Actions.stun), unless a hit already did within HIT_COOLDOWN.
 func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = null) -> void:
 	var data := o.data()
 	var target := characters[o.target]
@@ -236,8 +243,16 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 	e.result = "hit"
 	e.part = part
 	e.damage = damage
+	var stuns := time - target.hit_at >= HIT_COOLDOWN - 0.001
+	if stuns:
+		e.stun = Actions.stun(o.action)
 	emit_event("attack", attacker, e, to)
-	interrupt(target, "hit")
+	if stuns:
+		target.hit_at = time
+		interrupt(target, "hit")
+		var stun := StunOrder.new(e.stun)
+		stun.started = true
+		target.tracks.move.push_front(stun)
 
 
 ## Stat modifier (stat - 4) plus the action's difficulty level, as in the tabletop rules.

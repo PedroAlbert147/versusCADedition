@@ -106,8 +106,11 @@ func _handle(from: int, msg: Dictionary) -> void:
 			var orders: Array[Order] = []
 			var waypoint := _last_waypoint(ch)
 			var last: Order = ch.tracks.move.back() if not ch.tracks.move.is_empty() else null
-			var look: Variant = last.look if last is LookOrder else null
-			var look_name: String = last.look_name if last is LookOrder else ""
+			var look: Variant = last.look if last is LookOrder or last is WalkOrder else null
+			var look_name: String = last.look_name if last is LookOrder or last is WalkOrder else ""
+			if not (last is LookOrder or last is WalkOrder) and ch.track_id >= 0:
+				look = ch.track_id
+				look_name = sim.characters[ch.track_id].name
 			var last_action: Order = null
 			var changes := {}
 			for o in ch.tracks.act:
@@ -173,7 +176,7 @@ func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3) -> ActionOrd
 				return ActionOrder.new(action, obj.name)
 		"character":
 			var target = step.get("target")
-			if target is int and ch.seen.has(target) and Actions.reaches(action, waypoint, sim.characters[target].pos):
+			if target is int and ch.seen.has(target) and Actions.can_order(action, waypoint, sim.characters[target].pos):
 				var o := ActionOrder.new(action, target)
 				o.target_name = sim.characters[target].name
 				return o

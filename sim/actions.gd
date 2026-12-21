@@ -6,6 +6,9 @@ class_name Actions
 
 const COST_SECONDS := 1.0
 const PRIORITY_SECONDS := 0.2
+## An attack can be ordered, and its wind-up started, this much beyond reach plus leeway; it only
+## has to be within reach plus leeway when it lands.
+const ORDER_SLACK := 0.5
 
 static var _data := {}
 
@@ -18,6 +21,12 @@ static func all() -> Dictionary:
 
 static func seconds(action: String) -> float:
 	return all()[action].get("cost", 1) * COST_SECONDS
+
+
+## How long a hit from this action stuns: by default the rest of its cost after it lands, so
+## attacker and target are free at the same moment.
+static func stun(action: String) -> float:
+	return all()[action].get("stun", seconds(action) - lands(action))
 
 
 ## When the action takes effect after it starts: an impact, a guard going up, a door moving.
@@ -42,6 +51,11 @@ static func reaches(action: String, from: Vector3, to: Vector3, slack := 0.0) ->
 		and absf(to.y - from.y) < 1.5
 
 
+## Whether an attack on a character at `to` can be ordered or started from `from`.
+static func can_order(action: String, from: Vector3, to: Vector3) -> bool:
+	return reaches(action, from, to, all()[action].get("leeway", 0.0) + ORDER_SLACK)
+
+
 ## Actions on an object that fit these properties and reach it from a position.
 static func available(obj: WorldObject, props: Dictionary, pos: Vector3) -> Array[String]:
 	var out: Array[String] = []
@@ -55,7 +69,7 @@ static func available(obj: WorldObject, props: Dictionary, pos: Vector3) -> Arra
 static func on_character(from: Vector3, target: Vector3) -> Array[String]:
 	var out: Array[String] = []
 	for a in all():
-		if all()[a].get("on") == "character" and reaches(a, from, target):
+		if all()[a].get("on") == "character" and can_order(a, from, target):
 			out.append(a)
 	return out
 

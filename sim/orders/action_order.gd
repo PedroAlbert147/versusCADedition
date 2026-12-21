@@ -10,6 +10,8 @@ var target := -1
 var target_name := ""
 var elapsed := 0.0
 var landed := false
+## For an attack: its impact has been resolved (until then a hit on the attacker still stops it).
+var struck := false
 var failed := false
 
 
@@ -42,7 +44,7 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 		target_name = what
 		if not ch.seen.has(target):
 			why = "can't see them"
-		elif not Actions.reaches(action, ch.pos, sim.characters[target].pos):
+		elif not Actions.can_order(action, ch.pos, sim.characters[target].pos):
 			why = "too far"
 		else:
 			ch.set_look(target)

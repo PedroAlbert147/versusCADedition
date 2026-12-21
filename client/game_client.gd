@@ -18,6 +18,8 @@ var state := {}
 var draft: Array[Dictionary] = []
 var nav_ready := false
 var show_ghosts := false
+## The match clock as the client estimates it between updates, for fight timings.
+var clock := 0.0
 var _shown := {}
 
 
@@ -188,6 +190,9 @@ func _process(delta: float) -> void:
 		var msg = bytes_to_var(peer.get_packet())
 		if msg is Dictionary:
 			_handle(msg)
+	if not state.is_empty():
+		clock = minf(clock + delta, state.t + 0.1)
+		view.fight.clock = clock
 	_update_view(delta)
 
 
@@ -207,6 +212,8 @@ func _handle(msg: Dictionary) -> void:
 			roster = msg.roster
 		"state":
 			state = msg
+			clock = clampf(clock, msg.t - 0.05, msg.t + 0.1)
+			view.fight.me = me_id
 			for object_name in msg.get("objects", {}):
 				if objects.has(object_name):
 					objects[object_name].set_state(msg.objects[object_name])
@@ -216,7 +223,8 @@ func _handle(msg: Dictionary) -> void:
 				var col: Color = roster[e.actor].color if roster.has(e.actor) else Color.WHITE
 				var text := EventText.text(e, roster)
 				print("[%.1f s] %s's client: %s" % [e.t, EventText.name_of(me_id, roster), text])
-				view.say(e.pos, text, col)
+				if not view.fight.add(e, roster):
+					view.say(e.pos, text, col)
 
 
 func _bake() -> void:
@@ -279,6 +287,10 @@ func _draft_view() -> Dictionary:
 	var tags := []
 	var steps := []
 	var look: Variant = null
+	if state.me.steps.is_empty():
+		for c in state.others:
+			if c.id == state.me.get("tracking", -1):
+				look = c.pos
 	var from := _confirmed_end()
 	var face: float = state.me.facing
 	var ends := 0.0

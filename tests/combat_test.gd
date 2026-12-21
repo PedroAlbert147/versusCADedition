@@ -90,7 +90,8 @@ func _ready() -> void:
 		hit = _attacks(events)[0].result == "hit"
 		_run(sim, 8)
 	var stop: Array = events.filter(func(e): return e.kind == "interrupted")
-	out.append(["A hit interrupts: the queue is cleared", hit and bruno.tracks.move.is_empty() and bruno.tracks.act.is_empty()])
+	out.append(["A hit interrupts: the queue is cleared", hit
+		and bruno.tracks.move.all(func(o): return o is StunOrder) and bruno.tracks.act.is_empty()])
 	out.append(["The cancelled steps come back for the draft", not stop.is_empty()
 		and stop[0].cancelled.map(func(st): return st.type) == ["look", "walk"]])
 
@@ -119,6 +120,70 @@ func _ready() -> void:
 	out.append(["Sight, setting off: no interrupt", not _sight(sim, ana, bruno, events, false, true)])
 	out.append(["Sight: someone seen moments ago doesn't interrupt", not _sight(sim, ana, bruno, events, true, false)])
 
+	_reset(ana, bruno)
+	sim.order(ana, ActionOrder.new("punch", bruno.id))
+	_run(sim, 2)
+	sim.interrupt(ana, "hit")
+	var kept: bool = not ana.tracks.act.is_empty() and ana.tracks.act[0].action == "punch"
+	_run(sim, 8)
+	out.append(["A landed punch keeps its recovery through a hit", kept and ana.idle()])
+
+	var stopped := []
+	for i in 30:
+		_reset(ana, bruno)
+		ana.hit_at = sim.time - 0.5 if stopped.size() == 1 else -INF
+		events.clear()
+		sim.order(ana, WaitOrder.new(5.0))
+		sim.order(bruno, ActionOrder.new("punch", ana.id))
+		_run(sim, 2)
+		if _attacks(events)[0].result == "hit":
+			stopped.append(events.any(func(e): return e.kind == "interrupted" and e.actor == ana.id and e.why == "hit"))
+			if stopped.size() == 2:
+				break
+		_run(sim, 8)
+	_run(sim, 8)
+	out.append(["A hit interrupts, but not within 1 s of the last one", stopped == [true, false]])
+
+	_reset(ana, bruno)
+	bruno.pos = Vector3(4.7, 0, 4)
+	var far := ActionOrder.new("punch", bruno.id)
+	sim.order(ana, far)
+	_run(sim, 2)
+	out.append(["A punch can start 0.5 m beyond reach plus leeway", not far.failed
+		and not Actions.can_order("punch", ana.pos, Vector3(5.0, 0, 4))])
+	events.clear()
+	_run(sim, 8)
+	_reset(ana, bruno)
+	var near := ActionOrder.new("punch", bruno.id)
+	bruno.pos = Vector3(4.7, 0, 4)
+	sim.order(ana, near)
+	_run(sim, 1)
+	bruno.pos = Vector3(4.0, 0, 4)
+	_run(sim, 1)
+	var landed: Array = _attacks(events)
+	_run(sim, 8)
+	var stunned := []
+	for i in 30:
+		_reset(ana, bruno)
+		events.clear()
+		sim.order(ana, ActionOrder.new("punch", bruno.id))
+		_run(sim, 2)
+		if _attacks(events)[0].result != "hit":
+			_run(sim, 8)
+			continue
+		var counter := ActionOrder.new("punch", ana.id)
+		sim.order(bruno, counter)
+		var waited := 0
+		while not counter.started and waited < 20:
+			_run(sim, 1)
+			waited += 1
+		stunned = [bruno.stunned() == false, waited, ana.idle()]
+		break
+	out.append(["A hit stuns until the attacker's recovery ends", stunned.size() == 3 and stunned[1] == 8])
+	_run(sim, 10)
+	out.append(["...and lands if the target is in reach at impact", not landed.is_empty() and landed[-1].result != "out of reach"])
+	_run(sim, 8)
+
 	var failed := 0
 	for c in out:
 		failed += 0 if c[1] else 1
@@ -144,6 +209,19 @@ func _sight(sim: Simulation, ana: SimCharacter, bruno: SimCharacter, events: Arr
 	bruno.pos = Vector3(4.5, 0, 4)
 	_run(sim, 1)
 	return events.any(func(e): return e.kind == "interrupted" and e.actor == ana.id and e.why == "sight")
+
+
+func _reset(ana: SimCharacter, bruno: SimCharacter) -> void:
+	for c in [ana, bruno]:
+		c.tracks.move.clear()
+		c.tracks.act.clear()
+		c.hit_at = -INF
+	ana.pos = Vector3(3, 0, 4)
+	ana.facing = 0.0
+	bruno.pos = Vector3(3.7, 0, 4)
+	bruno.facing = PI
+	ana.seen.assign([bruno.id])
+	bruno.seen.assign([ana.id])
 
 
 func _attacks(events: Array) -> Array:

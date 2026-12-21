@@ -14,7 +14,7 @@ func describe() -> String:
 
 func step(_sim: Simulation, _ch: SimCharacter, dt: float) -> bool:
 	left -= dt
-	return left <= 0
+	return left <= 0.0001
 
 
 func estimate(_sim: Simulation, _ch: SimCharacter, from: Vector3, facing: float) -> Array:

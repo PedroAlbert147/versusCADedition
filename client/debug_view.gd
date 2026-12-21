@@ -17,6 +17,9 @@ signal undo_pressed
 signal clear_pressed
 
 var world := WorldView.new()
+var fight := FightView.new()
+var feed := RichTextLabel.new()
+var shake := 0.0
 var camera := Camera2D.new()
 var hud := Label.new()
 var ui := CanvasLayer.new()
@@ -32,11 +35,24 @@ var _menu: Control
 
 func _ready() -> void:
 	add_child(world)
+	fight.world = world
+	fight.feed = feed
+	fight.own_hit.connect(func(): shake = 0.3)
+	add_child(fight)
 	add_child(camera)
 	add_child(texts)
 	add_child(ui)
 	hud.position = Vector2(8, 8)
 	ui.add_child(hud)
+	feed.bbcode_enabled = true
+	feed.fit_content = true
+	feed.scroll_active = false
+	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feed.add_theme_font_size_override("normal_font_size", 13)
+	feed.custom_minimum_size = Vector2(330, 0)
+	ui.add_child(feed)
+	feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	feed.offset_top = 150
 	timeline.visible = false
 	timeline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(timeline)
@@ -46,14 +62,15 @@ func _ready() -> void:
 	ui.add_child(dev_button)
 	dev_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 	dev_button.toggled.connect(func(on): dev.visible = on)
-	sight_button.text = "Stop when I see someone: on"
-	sight_button.toggled.connect(func(on): sight_button.text = "Stop when I see someone: %s" % ("on" if on else "off"))
+	sight_button.text = "Stop on sight: on"
+	sight_button.toggled.connect(func(on): sight_button.text = "Stop on sight: %s" % ("on" if on else "off"))
 	sight_button.tooltip_text = "On: seeing someone not seen lately stops your queue and hands it back as a draft.\nOff: keep going."
 	sight_button.focus_mode = Control.FOCUS_NONE
 	sight_button.toggle_mode = true
 	sight_button.button_pressed = true
 	ui.add_child(sight_button)
 	sight_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
+	sight_button.position.y -= 40
 	dev.visible = false
 	ui.add_child(dev)
 	dev.alignment = FlowContainer.ALIGNMENT_END
@@ -64,9 +81,11 @@ func _ready() -> void:
 	dev.offset_bottom = -8
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not world.characters.is_empty():
 		camera.position = WorldView.project(world.characters[world.focus].pos)
+	shake = maxf(shake - delta, 0.0)
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 14.0 * shake
 
 
 func say(pos: Vector3, text: String, color: Color) -> void:
@@ -75,6 +94,9 @@ func say(pos: Vector3, text: String, color: Color) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.size = Vector2(240, 20)
 	label.position = WorldView.project(pos + Vector3(0, 2.2, 0)) - Vector2(120, 10)
+	for other: Label in texts.get_children():
+		if absf(other.position.x - label.position.x) < 120 and absf(other.position.y - label.position.y) < 18:
+			label.position.y = other.position.y - 18
 	label.add_theme_color_override("font_color", color.lightened(0.4))
 	label.z_index = 10
 	texts.add_child(label)

@@ -80,6 +80,9 @@ The whole match runs on one clock, and every order takes as long as it actually 
   - **Built so far: a hit.** It cancels the target's whole queue, both tracks, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands.
   - **The cancelled steps come back as the draft**, ahead of anything already sketched: Space carries on as planned, Backspace trims, Esc drops them. The rules are unchanged (the steps must be confirmed again, and the server re-checks them); if the decision timer runs out, the character waits rather than resumes, so a hit always costs a moment.
   - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
+  - **Recovery survives a hit:** a hit clears the queue, but an action that has already landed keeps running to its end, so a fast attack still leaves its user open for the rest of its cost.
+  - **Hitstun:** a hit also stuns the target: nothing new starts until it ends (actions already landed keep running, and interrupts don't cancel it). By default it lasts the rest of the attack's cost after it lands (0.8 s for a punch), so attacker and target are free at the same moment; an action can set its own `stun` in the data. Without it, landing a hit left the attacker in recovery while the target could answer at once.
+  - **Hit cooldown (anti-stunlock):** after a hit interrupts a character, further hits within 1 s (placeholder) still wound but don't interrupt or stun, so a stream of hits can't keep someone from acting.
   - **Same tick:** attacks landing on the same tick resolve in tiebreak order (d20 plus the attack's stat modifier, then the higher stat, then chance); an attacker hit first is interrupted, so their attack never lands.
 - **Accepted cost:** one slow player makes everyone wait, up to the timer. Separate clocks per group were considered and dropped for one clock.
 - **Open:** the timer length, and action durations.
@@ -127,6 +130,8 @@ Art arrives late, so every mechanic must be readable without sprites or animatio
 
 - **Presentation events:** the simulation emits an event for everything that happens (who, what, target, where, result). Clients receive only the events their character perceives.
 - **Debug view:** characters as placeholder shapes with a facing arrow, the vision cone outline, and floating text over the character for each event (“Ana punches Bruno: blocked”), plus an event log.
+- **Fight view:** fight events skip the floating text. An attack draws a line from the attacker and a ring around the target that closes at the moment of impact; a guard is an arc in front of the defender, dashed while rising, solid while up. Results burst at the target and lean away from the attacker: hit (orange starburst, damage and body part), blocked (cyan, both rolls), miss (grey). A fight feed in the top right lists the last six results, and the camera shakes when your own character is hit. Other floating text stacks instead of overlapping.
+- **Looks carry over:** a character being tracked stays tracked when the queue runs out; the next walk keeps tracking them (until they are out of sight past the grace time).
 - **Later:** animations, sounds and the player log consume the same events, so adding art changes no game logic.
 
 ## Presentation layer
@@ -166,6 +171,7 @@ Each character runs two tracks side by side, a movement track and a general acti
 - **Timing from the tabletop rules:** an action's cost is its whole duration and its priority is how soon it lands (5 priority = 1 cost). 1 cost = 1 s, so 1 priority = 0.2 s: a punch (priority 1) lands at 0.2 s and ends at 1 s; a kick (priority 2) lands at 0.4 s; a door moves at 0.4 s. Placeholders, in `data/actions.json`.
 - **Block is a window:** the guard is up from when it lands (0.2 s) until it ends (1 s). An attack whose impact falls inside the window, from an attacker the defender sees, becomes a Versus roll (block DL +2; the defender wins ties). A block raised too early or too late misses, so reading the timing is the skill. Impacts resolve after everything else that lands on the same tick, so a guard going up on the impact tick counts.
 - **Uncontested attacks** follow the rulebook's rule of one: only a natural 1 misses. A hit wounds a random body part (d6: legs, arms, torso, head) by the attack's damage. Pain, effects of wounds and death come later.
+- **Ordering an attack:** it can be ordered, and its wind-up started, with the target up to 0.5 m (placeholder) beyond reach plus leeway; it only has to be within reach plus leeway at impact.
 - **Melee is target-locked:** an attack picks its target when it starts; no hitboxes or animation sync. At impact it lands if the target is still within reach plus a leeway (placeholder 0.5 m), so short attacks can't be escaped by walking away (a block or another defence must answer them), while a slow attack with a long wind-up can be.
 - **Wide attacks (later, for weapons):** an area property in the attack's data (such as a 90° arc within 1.2 m). At impact everyone inside the area, not only the target, rolls to defend, so swinging in a crowded hallway risks hitting a bystander or an ally.
 - **Same tick:** when actions land on the same tick, a tiebreak roll with contextual modifiers decides which goes first; the first can cancel the other (specifics later).
@@ -279,6 +285,9 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-21 | A landed action keeps its recovery through a hit; a hit interrupts at most once per second; attacks can be ordered 0.5 m beyond reach plus leeway | Pedro's playtest: punches traded every 0.2 s because hits cancelled recovery; near misses of punch range were frustrating; stunlocks by spamming punches |
+| 2026-12-21 | A hit stuns the target for the rest of the attack's cost (per-action `stun` overrides) | Pedro's playtest: landing a hit let the target answer at once while the attacker was still recovering |
+| 2026-12-21 | Tracking carries into new orders after the queue runs out | Pedro's playtest: running from Bruno meant re-ordering the look after every batch |
 | 2026-12-21 | Interrupting on sight is a per-player setting, on by default; only someone not seen in the last 3 s counts | Pedro: players choose whether seeing someone stops them; the memory avoids repeated stops when someone steps briefly out of view |
 | 2026-12-21 | A hit cancels the target's whole queue; their client puts the cancelled steps back in the draft | Keeping the rest of the queue was rejected: it was planned for a situation that no longer exists, and it would make conditionals pointless |
 | 2026-12-21 | Same-tick attacks: tiebreak roll (d20 + stat modifier, then stat, then chance); a hit first cancels the other | The rulebook's tying rule |
