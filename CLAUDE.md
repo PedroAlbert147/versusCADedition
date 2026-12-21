@@ -5,6 +5,7 @@ Online PvP game in Godot, based on a tabletop RPG Pedro played with friends sinc
 - Design doc: `docs/design.md`. Keep it updated.
 - History and reasons behind each decision, plus next steps: `docs/handoff.md`.
 - Old paper rulebook (reference only): `docs/rulebook-versus-roleplay-edition.pdf`.
+- Technical documentation: Claude Doc "Versus: technical documentation" (https://claude.ai/artifact/A8xkSvV6sSeF2BVUKvhZSV). Update it after meaningful changes (a finished build step, a new system, an architecture change), not every commit. Use diagrams, charts and screenshots where they help.
 
 ## Project
 

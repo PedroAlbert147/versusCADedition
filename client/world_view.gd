@@ -15,6 +15,7 @@ const COLORS := {
 var pieces: Array[Piece] = []
 var characters: Array[Dictionary] = []
 var focus := 0
+var space: PhysicsDirectSpaceState3D
 
 
 static func project(p: Vector3) -> Vector2:
@@ -38,7 +39,7 @@ func _draw() -> void:
 				front = maxf(front, v.y)
 			items.append([p.base, front, p])
 	for ch in characters:
-		if ch.pos.y < limit:
+		if ch.pos.y < limit and (ch.id == f.id or f.seen.has(ch.id)):
 			items.append([ch.pos.y, ch.pos.z, ch])
 	items.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
 	var focus_point := project(f.pos + Vector3(0, 1.0, 0))
@@ -47,9 +48,10 @@ func _draw() -> void:
 			_draw_piece(it[2], focus_point)
 		else:
 			_draw_character(it[2])
-	for ch in characters:
-		_draw_plans(ch)
-	_draw_cone(f)
+	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
+	_draw_darkness(f, outline)
+	_draw_plans(f)
+	_draw_cone(f, outline)
 
 
 func _draw_plans(ch: Dictionary) -> void:
@@ -122,11 +124,35 @@ func _draw_character(ch: Dictionary) -> void:
 	draw_string(ThemeDB.fallback_font, head + Vector2(-50, -12), ch.name, HORIZONTAL_ALIGNMENT_CENTER, 100, 14, ch.color)
 
 
-func _draw_cone(ch: Dictionary) -> void:
+## Darkens everything outside what the character sees at eye level.
+func _draw_darkness(ch: Dictionary, outline: PackedVector3Array) -> void:
+	if outline.is_empty():
+		return
+	var dark := Color(0, 0, 0, 0.6)
+	var h: float = ch.pos.y
+	var far := func(a: float) -> Vector2: return project(ch.pos + Vector3(cos(a), 0, sin(a)) * 200.0)
+	var at := func(p: Vector3) -> Vector2: return project(Vector3(p.x, h, p.z))
 	var half := deg_to_rad(ch.fov) / 2
+	var n := outline.size() - 1
+	for i in n:
+		var a: float = ch.facing - half + 2 * half * i / n
+		var b: float = ch.facing - half + 2 * half * (i + 1) / n
+		draw_colored_polygon(PackedVector2Array([at.call(outline[i]), at.call(outline[i + 1]), far.call(b), far.call(a)]), dark)
+	var eye := project(ch.pos)
+	var rest := TAU - 2 * half
+	var steps := ceili(rest / deg_to_rad(10))
+	for i in steps:
+		var a: float = ch.facing + half + rest * i / steps
+		var b: float = ch.facing + half + rest * (i + 1) / steps
+		draw_colored_polygon(PackedVector2Array([eye, far.call(a), far.call(b)]), dark)
+
+
+func _draw_cone(ch: Dictionary, outline: PackedVector3Array) -> void:
+	if outline.is_empty():
+		return
+	var h: float = ch.pos.y
 	var pts := PackedVector2Array([project(ch.pos)])
-	for i in 17:
-		var a: float = ch.facing - half + 2 * half * i / 16.0
-		pts.append(project(ch.pos + Vector3(cos(a), 0, sin(a)) * 6.0))
+	for p in outline:
+		pts.append(project(Vector3(p.x, h, p.z)))
 	pts.append(pts[0])
 	draw_polyline(pts, Color(1, 0.9, 0.4, 0.8), 1.5)

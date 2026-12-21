@@ -46,6 +46,7 @@ static func _body(piece: Piece, m: Vector2) -> StaticBody3D:
 	body.collision_mask = 0
 	body.collision_layer = (LAYER_MOVEMENT if t.blocks_movement else 0) | (LAYER_SIGHT if t.blocks_sight else 0)
 	body.set_meta("type", piece.type)
+	body.set_meta("material", t.get("material", ""))
 	body.position = Vector3(m.x, piece.base, m.y)
 	body.rotation.y = -piece.rotation
 	var shape := CollisionShape3D.new()

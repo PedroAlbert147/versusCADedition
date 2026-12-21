@@ -9,8 +9,8 @@ func _ready() -> void:
 	add_child(view)
 	view.world.pieces = WorldBuilder.pieces(map)
 	view.world.characters = [
-		{ name = "Ana", pos = Vector3(3, 0, 4), facing = 0.0, fov = 120.0, color = Color("d9665f") },
-		{ name = "Bruno", pos = Vector3(7, 3.2, 3), facing = PI, fov = 120.0, color = Color("6f9fd8") },
+		{ id = 0, seen = [], name = "Ana", pos = Vector3(3, 0, 4), facing = 0.0, fov = 120.0, color = Color("d9665f") },
+		{ id = 1, seen = [], name = "Bruno", pos = Vector3(7, 3.2, 3), facing = PI, fov = 120.0, color = Color("6f9fd8") },
 	]
 	var timer := Timer.new()
 	timer.wait_time = 1.5

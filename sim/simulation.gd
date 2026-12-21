@@ -11,6 +11,9 @@ const WALK_SPEED := 1.4
 const DECISION_TIME := 3.0
 const BODY_RADIUS := 0.3
 const NAV_CELL := 0.1
+const STEP_INTERVAL := 1.0
+const FOOTSTEP_LOUDNESS := 45.0
+const HEAR_REPEAT := 3.0
 
 var characters: Array[SimCharacter] = []
 var time := 0.0
@@ -80,6 +83,7 @@ func _process(delta: float) -> void:
 func _tick() -> void:
 	time += TICK
 	for ch in characters:
+		var before := ch.pos
 		for track in ["move", "act"]:
 			var queue: Array = ch.tracks[track]
 			if queue.is_empty():
@@ -93,10 +97,55 @@ func _tick() -> void:
 				if ch.idle():
 					ch.timer = DECISION_TIME
 		ch.update_facing()
+		if ch.pos != before:
+			ch.step_clock += TICK
+			if ch.step_clock >= STEP_INTERVAL:
+				ch.step_clock -= STEP_INTERVAL
+				sound(ch, "footsteps", FOOTSTEP_LOUDNESS)
+	_update_sight()
 
 
+func _update_sight() -> void:
+	var space := get_world_3d().direct_space_state
+	for a in characters:
+		var fov: float = 30.0 * a.stats.perception
+		var now: Array[int] = []
+		for b in characters:
+			if b != a and Perception.can_see(space, a.pos, a.facing, fov, b.pos):
+				now.append(b.id)
+		for id in now:
+			if not a.seen.has(id):
+				tell(a, "%s sees %s" % [a.name, characters[id].name], characters[id].pos)
+		for id in a.seen:
+			if not now.has(id):
+				tell(a, "%s loses sight of %s" % [a.name, characters[id].name], characters[id].pos)
+		a.seen = now
+
+
+## A sound made by a character; everyone who hears it and can't see the source is told.
+func sound(source: SimCharacter, what: String, loudness: float) -> void:
+	var space := get_world_3d().direct_space_state
+	for l in characters:
+		if l == source or l.seen.has(source.id) or time - l.heard.get(source.id, -INF) < HEAR_REPEAT:
+			continue
+		var h := Perception.hearing_level(space, source.pos + Vector3(0, 0.1, 0), loudness, l.pos + Vector3(0, Perception.EYE, 0))
+		if h.level >= Perception.HEARING_THRESHOLD - 2.0 * (l.stats.perception - 4):
+			l.heard[source.id] = time
+			tell(l, "%s hears %s%s" % [l.name, what, " (muffled)" if h.muffled else ""], source.pos)
+
+
+## An event seen by the actor and everyone who sees the actor.
 func say(ch: SimCharacter, text: String) -> void:
-	event.emit({ t = time, actor = ch.id, text = text, pos = ch.pos })
+	var to := [ch.id]
+	for c in characters:
+		if c.seen.has(ch.id):
+			to.append(c.id)
+	event.emit({ t = time, actor = ch.id, text = text, pos = ch.pos, to = to })
+
+
+## An event only one character perceives.
+func tell(ch: SimCharacter, text: String, pos: Vector3) -> void:
+	event.emit({ t = time, actor = ch.id, text = text, pos = pos, to = [ch.id] })
 
 
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:

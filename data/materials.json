@@ -1,0 +1,6 @@
+{
+	"dirt": { "muffle": 40 },
+	"concrete": { "muffle": 30 },
+	"wood": { "muffle": 10 },
+	"glass": { "muffle": 6 }
+}

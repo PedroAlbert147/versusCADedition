@@ -131,6 +131,7 @@ Sight and sound are simulated in 3D; the server sends each client only what its 
 - **Sight:** a 3D vision cone (30° per Perception point, from the rulebook) with raycasts from the eyes to several points on each body (head, torso, feet). It reaches wherever it physically can: down a stairwell, out of an upper window, past a railing.
 - **Sound:** carries through walls and floors, muffled by each surface between source and listener, by material (footsteps through a wooden ceiling stay audible; through concrete, barely).
 - **Darkness on screen:** the map is not secret, so each client draws its own visibility from the map geometry; the server filters only characters, objects and events.
+- **Slice placeholders (2026-12-21):** sight range 30 m with no lighting yet; footsteps once a second, 45 at 1 m, minus 20·log10(distance), minus each surface crossed (concrete 30, wood 10, glass 6, dirt 40); heard at 15 or more, 2 less per Perception modifier point. A character is told when they start or stop seeing someone and when they hear something they can't see.
 
 ## Action tracks
 
@@ -233,6 +234,7 @@ These topics are not designed yet.
 - [ ] **Hosting:** a player hosts or a dedicated server.
 - [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the clock.
 - [ ] **Tuning:** conditional penalties and the decision timer.
+- [ ] **Perception tuning:** sight range and how light limits it, hearing values per sound and material, hearing rolls.
 
 ## Decision log
 

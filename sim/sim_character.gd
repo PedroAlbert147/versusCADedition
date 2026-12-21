@@ -14,6 +14,9 @@ var stats := {
 }
 var tracks := { move = [], act = [] }
 var timer := Simulation.DECISION_TIME
+var seen: Array[int] = []
+var heard := {}
+var step_clock := 0.0
 
 
 func idle() -> bool:
@@ -38,6 +41,6 @@ func snapshot() -> Dictionary:
 		if not tracks[track].is_empty():
 			queue.append("%s: %s" % [track, ", then ".join(tracks[track].map(func(o): return o.describe()))])
 	return {
-		name = name, pos = pos, facing = facing, fov = 30.0 * stats.perception, color = color,
+		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
 		plans = plans, queue = " | ".join(queue) if queue else "nothing",
 	}
