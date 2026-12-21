@@ -6,6 +6,8 @@ var path := PackedVector3Array()
 var next := 1
 var look: Variant = null
 var look_name := ""
+## What earlier steps in the queue will have done to objects (name: properties), for planning.
+var changes := {}
 var _est_from := Vector3.INF
 var _est_path := PackedVector3Array()
 
@@ -20,7 +22,7 @@ func _init(to: Vector3, look_at: Variant = null, label := "") -> void:
 
 func start(sim: Simulation, ch: SimCharacter) -> void:
 	ch.set_look(look)
-	path = sim.find_path(ch.pos, target)
+	path = sim.find_path(ch.pos, target, changes)
 	if path.size() < 2:
 		sim.emit_event("cant_reach", ch)
 	else:
@@ -48,7 +50,7 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 		var to := path[next]
 		var move := minf(budget, ch.pos.distance_to(to))
 		var pos := ch.pos.move_toward(to, move)
-		if sim.blocked(ch, pos):
+		if sim.blocked(ch, pos) or sim.door_between(ch.pos, pos):
 			sim.emit_event("blocked", ch)
 			return true
 		ch.move_dir = pos - ch.pos
@@ -71,7 +73,7 @@ func estimate(sim: Simulation, ch: SimCharacter, from: Vector3, facing: float) -
 	else:
 		if not from.is_equal_approx(_est_from):
 			_est_from = from
-			_est_path = sim.find_path(from, target)
+			_est_path = sim.find_path(from, target, changes)
 		route = _est_path
 	var end_facing := facing
 	if look is Vector3:

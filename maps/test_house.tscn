@@ -36,6 +36,22 @@ size = Vector2(2.5, 0.2)
 base = 0
 top = 3
 
+[node name="FrontDoor" type="Node2D" parent="."]
+position = Vector2(112, 126.4)
+script = ExtResource("1")
+type = "door"
+size = Vector2(1, 0.1)
+base = 0
+top = 2.2
+
+[node name="G_DoorLintel" type="Node2D" parent="."]
+position = Vector2(112, 126.4)
+script = ExtResource("1")
+type = "wall"
+size = Vector2(1, 0.2)
+base = 2.2
+top = 3
+
 [node name="G_WallW" type="Node2D" parent="."]
 position = Vector2(1.6, 64)
 script = ExtResource("1")

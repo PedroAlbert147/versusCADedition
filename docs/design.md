@@ -77,6 +77,10 @@ The whole match runs on one clock, and every order takes as long as it actually 
 - **Premoves:** players queue as many orders as they like, up to the whole match.
 - **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer; when it runs out, their character waits.
 - **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
+  - **Built so far: a hit.** It cancels the target's whole queue, both tracks, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands.
+  - **The cancelled steps come back as the draft**, ahead of anything already sketched: Space carries on as planned, Backspace trims, Esc drops them. The rules are unchanged (the steps must be confirmed again, and the server re-checks them); if the decision timer runs out, the character waits rather than resumes, so a hit always costs a moment.
+  - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
+  - **Same tick:** attacks landing on the same tick resolve in tiebreak order (d20 plus the attack's stat modifier, then the higher stat, then chance); an attacker hit first is interrupted, so their attack never lands.
 - **Accepted cost:** one slow player makes everyone wait, up to the timer. Separate clocks per group were considered and dropped for one clock.
 - **Open:** the timer length, and action durations.
 
@@ -159,8 +163,13 @@ Each character runs two tracks side by side, a movement track and a general acti
   - Basic: d20 + stat modifier must reach the action’s difficulty level (DL).
   - Versus: each side rolls d20 + stat modifier + DL; the defender wins ties.
   - Stat modifier = stat − 4.
+- **Timing from the tabletop rules:** an action's cost is its whole duration and its priority is how soon it lands (5 priority = 1 cost). 1 cost = 1 s, so 1 priority = 0.2 s: a punch (priority 1) lands at 0.2 s and ends at 1 s; a kick (priority 2) lands at 0.4 s; a door moves at 0.4 s. Placeholders, in `data/actions.json`.
+- **Block is a window:** the guard is up from when it lands (0.2 s) until it ends (1 s). An attack whose impact falls inside the window, from an attacker the defender sees, becomes a Versus roll (block DL +2; the defender wins ties). A block raised too early or too late misses, so reading the timing is the skill. Impacts resolve after everything else that lands on the same tick, so a guard going up on the impact tick counts.
+- **Uncontested attacks** follow the rulebook's rule of one: only a natural 1 misses. A hit wounds a random body part (d6: legs, arms, torso, head) by the attack's damage. Pain, effects of wounds and death come later.
+- **Melee is target-locked:** an attack picks its target when it starts; no hitboxes or animation sync. At impact it lands if the target is still within reach plus a leeway (placeholder 0.5 m), so short attacks can't be escaped by walking away (a block or another defence must answer them), while a slow attack with a long wind-up can be.
+- **Wide attacks (later, for weapons):** an area property in the attack's data (such as a 90° arc within 1.2 m). At impact everyone inside the area, not only the target, rolls to defend, so swinging in a crowded hallway risks hitting a bystander or an ally.
 - **Same tick:** when actions land on the same tick, a tiebreak roll with contextual modifiers decides which goes first; the first can cancel the other (specifics later).
-- **Open:** which actions can run together on both tracks.
+- **Open:** which actions can run together on both tracks. Decided: an action placed after a waypoint starts when it is reached, and later moves wait for it (2026-12-21).
 
 ## Orders and controls
 
@@ -171,7 +180,9 @@ Every input, whether a click, a button or a typed command, becomes the same inte
   - **Sketch, then confirm:** clicks build a draft of orders shown only on the player's screen. Backspace erases the last step, Esc the whole draft, and Space confirms it, sending it to the server as one batch. Space with an empty draft orders a wait. Only the draft can be erased; confirmed orders are premoves and stay. The decision timer keeps running while sketching.
   - **Duration tags:** every queued or drafted step shows a tag with the time until that step finishes (a running total, so the last tag shows when the whole queue ends); the colour shows the same time. Palettes avoid red-versus-green and use the blue-yellow axis plus lightness, so they read with red-green colour blindness. Each tag has a themed fill that blends and a border that steps, so each border marks a stage of the theme. Permanent palettes, switchable in the dev panel: Lava to ice (molten lava with a black crust for quick, flowing lava, dark basalt with glowing cracks, frosted stone, glacier ice with white edges for slow) Ink (paper to ink, lightness only), and Green to red (a traffic-light reading, each tag edged in a darker shade of its colour, the green brighter than the red). The scale is set by combat, where tenths of a second decide who hits first, so calm exploring actions read as slow. Placeholder anchors: 0.3, 0.7, 1.5, 3 and 6 s, blended on a log scale.
   - Left click on the ground: walk there. A spot the character can't reach (a wall top, a crate, outside the map) is refused, and nothing is queued.
-  - Right click on the ground: look there. Right click on a visible character: a menu of what can be done to them (for now look at, walk to; step 6 adds actions).
+  - Right click on the ground: look there. Right click on a visible character: a menu of what can be done to them (for now look at, walk to; step 6 adds actions). Right click on an object (a door): look at it, plus every action that fits it and reaches it from where the draft ends.
+  - **Actions never add walks.** An action shows in the menu only when the end of the draft (the last placed walk node, or where the character stands) is within its reach, so it appears right after placing a walk node close enough. The terminal will get its own rules.
+  - **A draft runs in the order it was placed.** An action starts when the character reaches the waypoint it was placed after, and moves placed after an action wait until it ends (walk to the door, open it, walk through). Routes treat a closed door as a wall, unless an earlier step in the queue or draft opens it: the plan assumes the open works. If it doesn't, the walk stops at the door. A close order in the queue blocks routes through that door again. Each player plans from the door states their character last perceived. Actions not tied to a waypoint, which can run during a walk (reloading), come later.
   - Clicks land on the surface drawn under the mouse (a ramp, an upper floor), skipping what the cutaway hides.
 - **Looking (as in Door Kickers):** a look order is placed and queued like any other order; the character never follows the cursor in real time.
   - By default a character faces the way it walks.
@@ -268,6 +279,14 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-21 | Interrupting on sight is a per-player setting, on by default; only someone not seen in the last 3 s counts | Pedro: players choose whether seeing someone stops them; the memory avoids repeated stops when someone steps briefly out of view |
+| 2026-12-21 | A hit cancels the target's whole queue; their client puts the cancelled steps back in the draft | Keeping the rest of the queue was rejected: it was planned for a situation that no longer exists, and it would make conditionals pointless |
+| 2026-12-21 | Same-tick attacks: tiebreak roll (d20 + stat modifier, then stat, then chance); a hit first cancels the other | The rulebook's tying rule |
+| 2026-12-21 | Timing: 1 cost = 1 s, 1 priority = 0.2 s; an action lands at its priority time and ends at its cost | Converts the tabletop cost and priority directly |
+| 2026-12-21 | Block is a window (up from 0.2 s to 1 s) against attacks it sees | A block held until hit was rejected: it removes the timing game |
+| 2026-12-21 | Melee attacks are target-locked; at impact they land if the target is within reach plus a leeway | Escaping a hit by walking away was rejected, as in the tabletop game's priority and cost rules; exact hitboxes were rejected (animation sync, cost) |
+| 2026-12-21 | Wide attacks: an area in the attack's data; everyone inside rolls to defend at impact | Bystanders and allies can be hit; comes with weapons, after the punch |
+| 2026-12-21 | Actions never add walks: in the click menu an action shows only when the draft's end is within reach; a draft runs in placement order (an action waits for its waypoint, later moves wait for the action) | Pedro: actions shouldn't have the power to create walk orders; the terminal gets its own rules |
 | 2026-12-21 | Clients see only their own plans; others appear only when seen, without their queues; the clock's wait names no one | Built in step 5 |
 | 2026-12-21 | Looking is a queued order, Door Kickers style: a look sits at a waypoint and carries into the next walk; turning takes time | Replaces the mouse setting the facing in real time, which broke the turn-based model; a separate look track was rejected |
 | 2026-12-21 | Orders are sketched as a draft and confirmed with Space (empty: wait); only the draft can be erased | Players can plan a chain and change their minds before committing |

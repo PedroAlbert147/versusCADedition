@@ -33,6 +33,21 @@ static func can_see(space: PhysicsDirectSpaceState3D, pos: Vector3, facing: floa
 	return false
 
 
+## Whether an object is in view: some point of it in the cone with nothing else in the way.
+static func can_see_object(space: PhysicsDirectSpaceState3D, pos: Vector3, facing: float, fov: float, obj: WorldObject) -> bool:
+	var eye := pos + Vector3(0, EYE, 0)
+	for h in [0.3, 0.5, 0.9]:
+		var p := Vector3(obj.centre.x, lerpf(obj.base, obj.top, h), obj.centre.y)
+		if not in_cone(pos, facing, fov, p):
+			continue
+		var query := PhysicsRayQueryParameters3D.create(eye, p, WorldBuilder.LAYER_SIGHT)
+		if obj.body:
+			query.exclude = [obj.body.get_rid()]
+		if space.intersect_ray(query).is_empty():
+			return true
+	return false
+
+
 ## Where sight stops at eye level across the cone, one point per ray.
 static func cone_outline(space: PhysicsDirectSpaceState3D, pos: Vector3, facing: float, fov: float, rays: int) -> PackedVector3Array:
 	var eye := pos + Vector3(0, EYE, 0)

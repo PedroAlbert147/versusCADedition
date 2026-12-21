@@ -77,6 +77,8 @@ func _process(delta: float) -> void:
 
 ## Turns a confirmed draft into orders, all or none. A walk must be reachable from the waypoint
 ## before it; a character can be tracked only if seen now, otherwise the look falls back to the clicked spot.
+## An action must reach its object from the waypoint before it, and starts when that waypoint is
+## reached; moves placed after an action wait for it to end.
 func _handle(from: int, msg: Dictionary) -> void:
 	var ch: SimCharacter = characters[from]
 	match msg.get("type"):
@@ -91,6 +93,9 @@ func _handle(from: int, msg: Dictionary) -> void:
 			var id = msg.get("autopilot")
 			if id is int and id >= 0 and id < sim.characters.size():
 				sim.characters[id].brain = Brain.new() if msg.get("on") else null
+		"settings":
+			if msg.get("stop_on_sight") is bool:
+				ch.stop_on_sight = msg.stop_on_sight
 		"wait":
 			if ch.idle():
 				sim.order(ch, WaitOrder.new(1.0))
@@ -103,6 +108,12 @@ func _handle(from: int, msg: Dictionary) -> void:
 			var last: Order = ch.tracks.move.back() if not ch.tracks.move.is_empty() else null
 			var look: Variant = last.look if last is LookOrder else null
 			var look_name: String = last.look_name if last is LookOrder else ""
+			var last_action: Order = null
+			var changes := {}
+			for o in ch.tracks.act:
+				if o is ActionOrder:
+					last_action = o
+					_change(changes, o)
 			for step in steps:
 				if not step is Dictionary:
 					return
@@ -111,11 +122,14 @@ func _handle(from: int, msg: Dictionary) -> void:
 				var target = step.get("target")
 				match step.get("type"):
 					"walk":
-						if not (to is Vector3 and to.is_finite()) or not sim.reachable(waypoint, to):
+						if not (to is Vector3 and to.is_finite()) or not sim.reachable(waypoint, to, changes):
 							outbox[from].append({ t = sim.time, kind = "refused", actor = ch.id, pos = to if to is Vector3 else ch.pos })
 							_send_state(from)
 							return
 						orders.append(WalkOrder.new(to, look, look_name))
+						orders[-1].after = last_action
+						orders[-1].changes = changes.duplicate(true)
+						last = orders[-1]
 						waypoint = to
 					"look":
 						if not (at is Vector3 and at.is_finite()):
@@ -126,11 +140,55 @@ func _handle(from: int, msg: Dictionary) -> void:
 							look = target
 							look_name = sim.characters[target].name
 						orders.append(LookOrder.new(look, look_name))
+						orders[-1].after = last_action
+						last = orders[-1]
+					"action":
+						var o := _action(ch, step, waypoint)
+						if o == null:
+							outbox[from].append({ t = sim.time, kind = "cant_act", actor = ch.id, pos = ch.pos,
+								action = str(step.get("action")), object = "that", why = "not possible from there" })
+							_send_state(from)
+							return
+						last_action = o
+						last_action.after = last
+						orders.append(last_action)
+						_change(changes, last_action)
 					_:
 						return
 			for o in orders:
 				sim.order(ch, o)
 	_send_state(from)
+
+
+## An action step from a client, or null if it can't be ordered from the waypoint before it:
+## an object must be in reach; a character must be seen now and in reach of where they are seen.
+func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3) -> ActionOrder:
+	var action = step.get("action")
+	if not (action is String and Actions.all().has(action)):
+		return null
+	match Actions.all()[action].get("on"):
+		"object":
+			var obj = sim.objects.get(step.get("object"))
+			if obj is WorldObject and Actions.in_reach(action, obj, waypoint):
+				return ActionOrder.new(action, obj.name)
+		"character":
+			var target = step.get("target")
+			if target is int and ch.seen.has(target) and Actions.reaches(action, waypoint, sim.characters[target].pos):
+				var o := ActionOrder.new(action, target)
+				o.target_name = sim.characters[target].name
+				return o
+		"self":
+			return ActionOrder.new(action)
+	return null
+
+
+## Adds what an action will set on its object, assuming it works.
+func _change(changes: Dictionary, o: ActionOrder) -> void:
+	if not o.object:
+		return
+	if not changes.has(o.object):
+		changes[o.object] = {}
+	changes[o.object].merge(Actions.all()[o.action].get("effects", {}), true)
 
 
 func _last_waypoint(ch: SimCharacter) -> Vector3:
@@ -156,7 +214,8 @@ func _send_state(id: int) -> void:
 			others.append(c.public_snapshot())
 	var waiting := "you" if ch.idle() else ("another player" if not sim.waiting_for().is_empty() else "")
 	_send(id, { type = "state", t = sim.time, me = ch.snapshot(sim), others = others,
-		waiting = waiting, timer = ch.timer, events = outbox[id], dev = _dev_data(id) })
+		waiting = waiting, timer = ch.timer, events = outbox[id], dev = _dev_data(id),
+		objects = sim.known_objects(ch) })
 	outbox[id] = []
 
 

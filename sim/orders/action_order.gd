@@ -1,0 +1,97 @@
+class_name ActionOrder
+extends Order
+
+## An action from data, on a world object, a character (by id) or the actor itself. Checked when
+## it starts; it lands (impact, guard up, door moves) after its priority time and ends after its cost.
+
+var action: String
+var object := ""
+var target := -1
+var target_name := ""
+var elapsed := 0.0
+var landed := false
+var failed := false
+
+
+## on: an object name, a character id, or null for the actor itself.
+func _init(action_name: String, on: Variant = null) -> void:
+	action = action_name
+	if on is String:
+		object = on
+	elif on is int:
+		target = on
+	track = Actions.all()[action].get("track", "act")
+
+
+func data() -> Dictionary:
+	return Actions.all()[action]
+
+
+func start(sim: Simulation, ch: SimCharacter) -> void:
+	var why := ""
+	var what := ""
+	if object:
+		var obj: WorldObject = sim.objects[object]
+		what = obj.label()
+		if not Actions.in_reach(action, obj, ch.pos):
+			why = "too far"
+		elif not Actions.fits(action, obj.props()):
+			why = "can't now"
+	elif target >= 0:
+		what = sim.characters[target].name
+		target_name = what
+		if not ch.seen.has(target):
+			why = "can't see them"
+		elif not Actions.reaches(action, ch.pos, sim.characters[target].pos):
+			why = "too far"
+		else:
+			ch.set_look(target)
+	if why:
+		failed = true
+		sim.emit_event("cant_act", ch, { action = action, object = what, why = why })
+		return
+	var began := sim.time - Simulation.TICK
+	var e := { t = began, action = action, object = what, lands = began + Actions.lands(action),
+		ends = began + Actions.seconds(action) }
+	if target >= 0:
+		e.target = target
+	sim.emit_event("acts", ch, e, _audience(sim, ch))
+
+
+func _audience(sim: Simulation, ch: SimCharacter) -> Array:
+	var to := [ch.id]
+	for c in sim.characters:
+		if c.seen.has(ch.id) or c.id == target:
+			to.append(c.id)
+	return to
+
+
+func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
+	if failed:
+		return true
+	elapsed += dt
+	if not landed and elapsed >= Actions.lands(action) - 0.0001:
+		landed = true
+		if object:
+			sim.objects[object].set_state(data().get("effects", {}))
+		elif data().get("kind") == "attack":
+			sim.impacts.append([ch, self])
+	return elapsed >= Actions.seconds(action) - 0.0001
+
+
+## Whether this order is a defence that is up now and stops this type of attack.
+func guards(type: String) -> bool:
+	return landed and not done and not failed and data().get("kind") == "defence" \
+		and data().get("stops", []).has(type)
+
+
+func describe() -> String:
+	if object:
+		return "%s %s" % [action, object]
+	if target >= 0:
+		return "%s %s" % [action, target_name]
+	return action
+
+
+func estimate(_sim: Simulation, _ch: SimCharacter, from: Vector3, facing: float) -> Array:
+	return [0.0 if failed else maxf(Actions.seconds(action) - elapsed, 0.0), from, facing]

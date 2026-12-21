@@ -12,19 +12,27 @@ const DECISION_TIME := 3.0
 const BODY_RADIUS := Nav.BODY_RADIUS
 const TURN_SPEED := TAU
 const TRACK_GRACE := 1.0
+## Seeing someone interrupts only if they weren't seen within this many seconds.
+const SIGHT_MEMORY := 3.0
 const STEP_INTERVAL := 1.0
 const FOOTSTEP_LOUDNESS := 45.0
 const HEAR_REPEAT := 3.0
 
 var characters: Array[SimCharacter] = []
+var objects := {}
+## Attacks landing this tick, resolved once everything else this tick has landed.
+var impacts := []
 var time := 0.0
 var running := false
 var rng := RandomNumberGenerator.new()
+## Seconds a character with nothing to do has to decide before it waits; INF waits for the player.
+var decision_time := DECISION_TIME
 var _carry := 0.0
+var _seq := 0
 
 
 func load_map(map: Node) -> void:
-	WorldBuilder.build(map, self)
+	WorldBuilder.build(map, self, objects)
 	await Nav.bake(self)
 
 
@@ -34,11 +42,14 @@ func add_character(char_name: String, pos: Vector3, color: Color) -> SimCharacte
 	ch.name = char_name
 	ch.pos = pos
 	ch.color = color
+	ch.timer = decision_time
 	characters.append(ch)
 	return ch
 
 
 func order(ch: SimCharacter, o: Order) -> void:
+	_seq += 1
+	o.seq = _seq
 	ch.tracks[o.track].append(o)
 
 
@@ -75,19 +86,23 @@ func _tick() -> void:
 			if queue.is_empty():
 				continue
 			var o: Order = queue[0]
+			if o.after and not o.after.done:
+				continue
 			if not o.started:
 				o.started = true
 				o.start(self, ch)
 			if o.step(self, ch, TICK):
+				o.done = true
 				queue.pop_front()
 				if ch.idle():
-					ch.timer = DECISION_TIME
+					ch.timer = decision_time
 		ch.update_facing(TICK)
 		if ch.pos != before:
 			ch.step_clock += TICK
 			if ch.step_clock >= STEP_INTERVAL:
 				ch.step_clock -= STEP_INTERVAL
 				sound(ch, "footsteps", FOOTSTEP_LOUDNESS)
+	_resolve_impacts()
 	_update_sight()
 
 
@@ -99,14 +114,20 @@ func _update_sight() -> void:
 		for b in characters:
 			if b != a and Perception.can_see(space, a.pos, a.facing, fov, b.pos):
 				now.append(b.id)
+		var surprise := -1
 		for id in now:
 			if not a.seen.has(id):
 				emit_event("sees", a, { target = id, pos = characters[id].pos }, [a.id])
+				if time - a.last_seen.get(id, -INF) > SIGHT_MEMORY:
+					surprise = id
+			a.last_seen[id] = time
 		for id in a.seen:
 			if not now.has(id):
 				emit_event("loses_sight", a, { target = id, pos = characters[id].pos }, [a.id])
 		a.seen = now
 		a.update_tracking(self, TICK)
+		if surprise >= 0 and a.stop_on_sight and not a.idle():
+			interrupt(a, "sight", { target = surprise })
 
 
 ## A sound made by a character; everyone who hears it and can't see the source is told.
@@ -134,12 +155,116 @@ func emit_event(kind: String, ch: SimCharacter, data := {}, to: Array = []) -> v
 	event.emit(e)
 
 
-func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
-	return Nav.path(self, from, to)
+## `changes`: what earlier queued steps will have done to objects (name: properties), so a walk
+## after an open plans through that door.
+func find_path(from: Vector3, to: Vector3, changes := {}) -> PackedVector3Array:
+	return Nav.path(self, from, to, WorldObject.passable(objects, changes))
 
 
-func reachable(from: Vector3, to: Vector3) -> bool:
-	return Nav.reachable(self, from, to)
+func reachable(from: Vector3, to: Vector3, changes := {}) -> bool:
+	return Nav.reachable(self, from, to, WorldObject.passable(objects, changes))
+
+
+## Attacks landing on the same tick go in tiebreak order (the rulebook's tying rule: d20 plus the
+## attack's stat modifier, then the higher stat, then chance). An attacker hit first is interrupted,
+## so their own attack never lands.
+func _resolve_impacts() -> void:
+	if impacts.is_empty():
+		return
+	var keyed := []
+	for hit in impacts:
+		var ch: SimCharacter = hit[0]
+		var roll: Dictionary = hit[1].data().roll
+		var stat := int(ch.stats.get(roll.get("stat", ""), 4))
+		keyed.append([rng.randi_range(1, 20) + stat - 4, stat, rng.randf(), hit])
+	keyed.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else (a[1] > b[1] if a[1] != b[1] else a[2] > b[2]))
+	impacts.clear()
+	for k in keyed:
+		var o: ActionOrder = k[3][1]
+		if not o.cancelled:
+			resolve_attack(k[3][0], o, k[0] if keyed.size() > 1 else null)
+
+
+## An interrupt: the character's queue stops and they decide again. Only they are told what was
+## cancelled, as steps their client puts back in the draft.
+func interrupt(ch: SimCharacter, why: String, data := {}) -> void:
+	var e := { why = why, cancelled = ch.cancel(self) }
+	e.merge(data)
+	emit_event("interrupted", ch, e, [ch.id])
+
+
+## An attack landing: it needs the target within reach plus leeway. A target whose guard is up
+## against it, and who sees the attacker, contests it (Versus: the defender wins ties); otherwise
+## only a natural 1 misses. A hit wounds a random body part and interrupts the target.
+func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = null) -> void:
+	var data := o.data()
+	var target := characters[o.target]
+	var e := { action = o.action, target = target.id }
+	if tiebreak != null:
+		e.tiebreak = tiebreak
+	var to := [attacker.id, target.id]
+	for c in characters:
+		if c.seen.has(attacker.id) or c.seen.has(target.id):
+			to.append(c.id)
+	if not Actions.reaches(o.action, attacker.pos, target.pos, data.get("leeway", 0.0)):
+		e.result = "out of reach"
+		emit_event("attack", attacker, e, to)
+		return
+	var die := rng.randi_range(1, 20)
+	var attack := die + roll_bonus(attacker, data.roll)
+	e.attack = attack
+	var guard: ActionOrder = null
+	var current: Array = target.tracks.act
+	if not current.is_empty() and current[0] is ActionOrder and current[0].guards(data.get("type", "")) \
+			and target.seen.has(attacker.id):
+		guard = current[0]
+	if guard:
+		var defence := rng.randi_range(1, 20) + roll_bonus(target, guard.data().roll)
+		e.defence = defence
+		e.defended_with = guard.action
+		if defence >= attack:
+			e.result = "blocked"
+			emit_event("attack", attacker, e, to)
+			return
+	elif die == 1:
+		e.result = "missed"
+		emit_event("attack", attacker, e, to)
+		return
+	var part: String = SimCharacter.BODY_PARTS[rng.randi_range(0, 5)]
+	var damage: int = data.get("damage", 1)
+	target.wounds[part] = target.wounds.get(part, 0) + damage
+	e.result = "hit"
+	e.part = part
+	e.damage = damage
+	emit_event("attack", attacker, e, to)
+	interrupt(target, "hit")
+
+
+## Stat modifier (stat - 4) plus the action's difficulty level, as in the tabletop rules.
+func roll_bonus(ch: SimCharacter, roll: Dictionary) -> int:
+	return int(ch.stats.get(roll.get("stat", ""), 4)) - 4 + int(roll.get("dl", 0))
+
+
+## Whether a closed door (or anything on the dynamic layer) stands between two points, a body radius ahead.
+func door_between(from: Vector3, to: Vector3) -> bool:
+	var d := to - from
+	if d.length() < 0.0001:
+		return false
+	var lift := Vector3(0, 0.5, 0)
+	var query := PhysicsRayQueryParameters3D.create(from + lift, to + lift + d.normalized() * BODY_RADIUS, WorldBuilder.LAYER_DYNAMIC)
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Objects with a state that a character sees, or is close enough to touch.
+func known_objects(ch: SimCharacter) -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var out := {}
+	for obj: WorldObject in objects.values():
+		if obj.state.is_empty():
+			continue
+		if obj.distance_to(ch.pos) < 1.5 or Perception.can_see_object(space, ch.pos, ch.facing, 30.0 * ch.stats.perception, obj):
+			out[obj.name] = obj.state.duplicate()
+	return out
 
 
 func blocked(ch: SimCharacter, pos: Vector3) -> bool:

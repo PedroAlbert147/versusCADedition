@@ -4,5 +4,6 @@
 	"slab": { "blocks_movement": true, "blocks_sight": true, "material": "wood" },
 	"stairs": { "shape": "ramp", "blocks_movement": true, "blocks_sight": true, "material": "wood" },
 	"window": { "blocks_movement": true, "blocks_sight": false, "material": "glass" },
-	"crate": { "blocks_movement": true, "blocks_sight": true, "material": "wood" }
+	"crate": { "blocks_movement": true, "blocks_sight": true, "material": "wood" },
+	"door": { "blocks_movement": true, "blocks_sight": true, "material": "wood", "openable": true, "state": { "open": false } }
 }

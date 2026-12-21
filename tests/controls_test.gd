@@ -3,7 +3,7 @@ extends Node3D
 # name, from, to, expected reachable
 var cases := [
 	["Upstairs window by the stairs", Vector3(3, 0, 4), Vector3(9, 3.2, 4), true],
-	["Out to the yard", Vector3(3, 0, 4), Vector3(16, 0, 4), true],
+	["Out to the yard: the front door is closed", Vector3(3, 0, 4), Vector3(16, 0, 4), false],
 	["Near a wall (within the body radius)", Vector3(3, 0, 4), Vector3(4.85, 0, 4.8), true],
 	["Top of the crate", Vector3(3, 0, 4), Vector3(8, 0.8, 5), false],
 	["Inside the interior wall", Vector3(3, 0, 4), Vector3(5, 1.5, 2), false],

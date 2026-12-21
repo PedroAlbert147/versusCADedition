@@ -28,12 +28,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.78))
 	var span := 20.0
 	for r in rows:
-		for track in ["move", "act"]:
-			var total := 0.0
-			for st in r.steps + r.draft:
-				if st.track == track:
-					total += st.seconds
-			span = maxf(span, total)
+		for st in r.steps + r.draft:
+			span = maxf(span, st.ends)
 	span = ceilf(span / 10.0) * 10.0
 	var px := (size.x - NAME_W - 10) / span
 	var step := 5.0 if span <= 40 else (10.0 if span <= 120 else 30.0)
@@ -48,25 +44,29 @@ func _draw() -> void:
 		draw_string(font, Vector2(6, y + LANE - 4), r.name, HORIZONTAL_ALIGNMENT_LEFT, NAME_W - 38, 13, r.color.lightened(0.3))
 		for track in ["move", "act"]:
 			draw_string(font, Vector2(NAME_W - 34, y + LANE - 5), track, HORIZONTAL_ALIGNMENT_LEFT, 32, 10, Color(1, 1, 1, 0.5))
-			var x := float(NAME_W)
+			var empty := true
 			for st in r.steps:
 				if st.track == track:
-					x = _block(x, y, st, px, false)
+					_block(y, st, px, false)
+					empty = false
 			for st in r.draft:
 				if st.track == track:
-					x = _block(x, y, st, px, true)
-			if x == NAME_W and track == "move" and r.idle != "":
-				draw_string(font, Vector2(x + 4, y + LANE - 5), r.idle, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.7))
+					_block(y, st, px, true)
+					empty = false
+			if empty and track == "move" and r.idle != "":
+				draw_string(font, Vector2(NAME_W + 4, y + LANE - 5), r.idle, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.7))
 			y += LANE
 		y += GAP
 	if waiting != "":
 		draw_string(font, Vector2(6, y + LANE - 6), "Waiting: " + waiting, HORIZONTAL_ALIGNMENT_LEFT, size.x - 12, 11, Color(1, 1, 1, 0.6))
 
 
-func _block(x: float, y: float, st: Dictionary, px: float, draft: bool) -> float:
-	var w := maxf(st.seconds * px, 3.0)
+## A block from when the step starts to when it ends; a step waiting for another leaves a gap.
+func _block(y: float, st: Dictionary, px: float, draft: bool) -> void:
+	var ends: float = st.ends
+	var w: float = maxf(st.seconds * px, 3.0)
+	var x: float = NAME_W + (ends - st.seconds) * px
 	var rect := Rect2(x + 1, y + 1, w - 2, LANE - 2)
-	var ends := (x + w - NAME_W) / px
 	var col := Durations.color(ends)
 	if draft:
 		draw_rect(rect, Color(col, 0.25))
@@ -79,4 +79,3 @@ func _block(x: float, y: float, st: Dictionary, px: float, draft: bool) -> float
 	if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x < w - 6:
 		draw_string(font, rect.position + Vector2(3, LANE - 6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color.WHITE if draft else Durations.ink(col))
-	return x + w

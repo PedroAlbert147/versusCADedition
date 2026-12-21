@@ -10,9 +10,11 @@ const CUTOFF := 2.5
 const COLORS := {
 	"ground": Color(0.22, 0.25, 0.2), "wall": Color(0.6, 0.6, 0.62), "slab": Color(0.45, 0.38, 0.3),
 	"stairs": Color(0.55, 0.45, 0.32), "window": Color(0.6, 0.8, 0.95, 0.5), "crate": Color(0.5, 0.35, 0.2),
+	"door": Color(0.62, 0.42, 0.24),
 }
 
 var pieces: Array[Piece] = []
+var objects := {}
 var characters: Array[Dictionary] = []
 var focus := 0
 var space: PhysicsDirectSpaceState3D
@@ -66,18 +68,13 @@ func _draw() -> void:
 	_draw_tags(f)
 
 
-## Running totals of the movement queue, then the draft, at each walk's end and look's point.
+## When each queued, then drafted, step ends, at each walk's end, look's point and action's object.
 func _draw_tags(ch: Dictionary) -> void:
-	var total := 0.0
 	for step in ch.get("steps", []):
-		if step.track != "move":
-			continue
-		total += step.seconds
 		if step.at != null:
-			Durations.draw_tag(self, project(step.at), total)
+			Durations.draw_tag(self, project(step.at), step.ends)
 	for tag in draft.get("tags", []):
-		total += tag[1]
-		Durations.draw_tag(self, project(tag[0]), total, true)
+		Durations.draw_tag(self, project(tag[0]), tag[1], true)
 
 
 ## A character the followed one can't see (dev "show everyone"): an outline and its route.
@@ -184,6 +181,10 @@ func _footprint(p: Piece) -> PackedVector2Array:
 
 func _draw_piece(p: Piece, focus_point: Vector2) -> void:
 	var fp := _footprint(p)
+	var obj: WorldObject = objects.get(p.name)
+	if obj and obj.state.get("open", false):
+		_draw_open(p, fp)
+		return
 	var ramp: bool = WorldBuilder.piece_types()[p.type].get("shape") == "ramp"
 	var tops := [p.base if ramp else p.top, p.top, p.top, p.base if ramp else p.top]
 	var col: Color = COLORS.get(p.type, Color.GRAY)
@@ -207,6 +208,15 @@ func _draw_piece(p: Piece, focus_point: Vector2) -> void:
 	var top := _poly([0, 1, 2, 3].map(func(i): return Vector3(fp[i].x, tops[i], fp[i].y)))
 	draw_colored_polygon(top, col)
 	draw_polyline(top + PackedVector2Array([top[0]]), col.darkened(0.5), 1.0)
+
+
+## An open door, as last known: a faint outline on the floor where it stood.
+func _draw_open(p: Piece, fp: PackedVector2Array) -> void:
+	var line := PackedVector2Array()
+	for v in fp:
+		line.append(project(Vector3(v.x, p.base, v.y)))
+	line.append(line[0])
+	draw_polyline(line, Color(COLORS.get(p.type, Color.GRAY), 0.7), 1.5)
 
 
 func _poly(points: Array) -> PackedVector2Array:

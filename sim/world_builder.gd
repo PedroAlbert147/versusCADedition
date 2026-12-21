@@ -5,6 +5,12 @@ class_name WorldBuilder
 const CHUNK_SIZE := 16.0
 const LAYER_MOVEMENT := 1
 const LAYER_SIGHT := 2
+## Movement blockers that can change (doors): kept out of the navmesh.
+const LAYER_DYNAMIC := 4
+## Pieces that can be acted on, whatever their state.
+const LAYER_PICK := 8
+## Pieces that block movement in some state (doors): the navmesh always treats them as closed.
+const LAYER_NAV_BLOCK := 16
 
 static var _types := {}
 
@@ -15,8 +21,8 @@ static func piece_types() -> Dictionary:
 	return _types
 
 
-## Builds the 3D collision world from a map's pieces, grouped by chunk.
-static func build(map: Node, parent: Node3D) -> Dictionary:
+## Builds the 3D collision world from a map's pieces, grouped by chunk; fills `objects` by name.
+static func build(map: Node, parent: Node3D, objects := {}) -> Dictionary:
 	var chunks := {}
 	for piece in pieces(map):
 		var m := piece.metres()
@@ -26,7 +32,12 @@ static func build(map: Node, parent: Node3D) -> Dictionary:
 			chunk.name = "Chunk_%d_%d" % [key.x, key.y]
 			parent.add_child(chunk)
 			chunks[key] = chunk
-		chunks[key].add_child(_body(piece, m))
+		var obj := WorldObject.from_piece(piece)
+		obj.body = _body(piece, m)
+		obj.body.collision_layer = obj.layer()
+		obj.body.set_meta("object", obj.name)
+		chunks[key].add_child(obj.body)
+		objects[obj.name] = obj
 	return chunks
 
 
@@ -44,7 +55,6 @@ static func _body(piece: Piece, m: Vector2) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = piece.name
 	body.collision_mask = 0
-	body.collision_layer = (LAYER_MOVEMENT if t.blocks_movement else 0) | (LAYER_SIGHT if t.blocks_sight else 0)
 	body.set_meta("type", piece.type)
 	body.set_meta("material", t.get("material", ""))
 	body.set_meta("base", piece.base)

@@ -5,6 +5,11 @@ extends RefCounted
 
 var track := "act"
 var started := false
+var done := false
+var cancelled := false
+## Placement order, and the order this one waits for before it starts (null: none).
+var seq := 0
+var after: Order
 
 
 func start(_sim: Simulation, _ch: SimCharacter) -> void:
