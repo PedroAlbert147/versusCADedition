@@ -17,7 +17,6 @@ func _init(to: Vector3, look_at: Variant = null, label := "") -> void:
 	target = to
 	look = look_at
 	look_name = label
-	track = "move"
 
 
 func start(sim: Simulation, ch: SimCharacter) -> void:

@@ -11,7 +11,6 @@ var look_name := ""
 func _init(at: Variant, label := "") -> void:
 	look = at
 	look_name = label
-	track = "move"
 
 
 func start(_sim: Simulation, ch: SimCharacter) -> void:

@@ -53,7 +53,7 @@ func add_character(char_name: String, pos: Vector3, color: Color) -> SimCharacte
 func order(ch: SimCharacter, o: Order) -> void:
 	_seq += 1
 	o.seq = _seq
-	ch.tracks[o.track].append(o)
+	ch.queue.append(o)
 
 
 func waiting_for() -> Array[SimCharacter]:
@@ -84,23 +84,8 @@ func _tick() -> void:
 	time += TICK
 	for ch in characters:
 		var before := ch.pos
-		for track in ["move", "act"]:
-			var queue: Array = ch.tracks[track]
-			if queue.is_empty():
-				continue
-			var o: Order = queue[0]
-			if ch.stunned() and not o is StunOrder and not o.started:
-				continue
-			if o.after and not o.after.done:
-				continue
-			if not o.started:
-				o.started = true
-				o.start(self, ch)
-			if o.step(self, ch, TICK):
-				o.done = true
-				queue.pop_front()
-				if ch.idle():
-					ch.timer = decision_time
+		ch.stun_left = maxf(ch.stun_left - TICK, 0.0)
+		_run(ch)
 		ch.update_facing(TICK)
 		if ch.pos != before:
 			ch.step_clock += TICK
@@ -109,6 +94,26 @@ func _tick() -> void:
 				sound(ch, "footsteps", FOOTSTEP_LOUDNESS)
 	_resolve_impacts()
 	_update_sight()
+
+
+## Runs the front of the queue; when an order ends, the next one starts on the same tick. While
+## stunned, an order already running goes on but nothing new starts.
+func _run(ch: SimCharacter) -> void:
+	for i in 8:
+		if ch.queue.is_empty():
+			return
+		var o: Order = ch.queue[0]
+		if not o.started:
+			if ch.stunned():
+				return
+			o.started = true
+			o.start(self, ch)
+		if not o.step(self, ch, TICK):
+			return
+		o.done = true
+		ch.queue.pop_front()
+		if ch.idle():
+			ch.timer = decision_time
 
 
 func _update_sight() -> void:
@@ -222,7 +227,7 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 	var attack := die + roll_bonus(attacker, data.roll)
 	e.attack = attack
 	var guard: ActionOrder = null
-	var current: Array = target.tracks.act
+	var current: Array = target.queue
 	if not current.is_empty() and current[0] is ActionOrder and current[0].guards(data.get("type", "")) \
 			and target.seen.has(attacker.id):
 		guard = current[0]
@@ -252,9 +257,7 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 	if stuns:
 		target.hit_at = time
 		interrupt(target, "hit")
-		var stun := StunOrder.new(e.stun)
-		stun.started = true
-		target.tracks.move.push_front(stun)
+		target.stun_left = e.stun
 
 
 ## Stat modifier (stat - 4) plus the action's difficulty level, as in the tabletop rules.

@@ -57,7 +57,8 @@ func _ready() -> void:
 	_run(sim, 10)
 	out.append(["Walking away doesn't escape a punch", _attacks(events)[0].result != "out of reach"])
 
-	bruno.tracks.move.clear()
+	bruno.queue.clear()
+	bruno.stun_left = 0.0
 	var hits := 0
 	for i in 40:
 		events.clear()
@@ -79,8 +80,8 @@ func _ready() -> void:
 		if hit:
 			break
 		events.clear()
-		bruno.tracks.move.clear()
-		bruno.tracks.act.clear()
+		bruno.queue.clear()
+		bruno.stun_left = 0.0
 		bruno.pos = Vector3(3.7, 0, 4)
 		var walk := WalkOrder.new(Vector3(3.7, 0, 6), ana.id, "Ana")
 		sim.order(bruno, walk)
@@ -91,7 +92,7 @@ func _ready() -> void:
 		_run(sim, 8)
 	var stop: Array = events.filter(func(e): return e.kind == "interrupted")
 	out.append(["A hit interrupts: the queue is cleared", hit
-		and bruno.tracks.move.all(func(o): return o is StunOrder) and bruno.tracks.act.is_empty()])
+		and bruno.queue.is_empty()])
 	out.append(["The cancelled steps come back for the draft", not stop.is_empty()
 		and stop[0].cancelled.map(func(st): return st.type) == ["look", "walk"]])
 
@@ -99,8 +100,10 @@ func _ready() -> void:
 	var ok := true
 	for i in 40:
 		events.clear()
-		ana.tracks.move.clear()
-		bruno.tracks.move.clear()
+		ana.queue.clear()
+		ana.stun_left = 0.0
+		bruno.queue.clear()
+		bruno.stun_left = 0.0
 		ana.pos = Vector3(3, 0, 4)
 		bruno.pos = Vector3(3.7, 0, 4)
 		sim.order(ana, ActionOrder.new("punch", bruno.id))
@@ -112,8 +115,10 @@ func _ready() -> void:
 		pairs += 1
 		ok = ok and atk[0].has("tiebreak") and (atk.size() == 1) == (atk[0].result == "hit")
 		_run(sim, 8)
-		ana.tracks.act.clear()
-		bruno.tracks.act.clear()
+		ana.queue.clear()
+		ana.stun_left = 0.0
+		bruno.queue.clear()
+		bruno.stun_left = 0.0
 	out.append(["Same-tick punches: tiebreak, and a hit first stops the other", pairs > 30 and ok])
 
 	out.append(["Sight, setting on: someone new interrupts", _sight(sim, ana, bruno, events, true, true)])
@@ -124,7 +129,7 @@ func _ready() -> void:
 	sim.order(ana, ActionOrder.new("punch", bruno.id))
 	_run(sim, 2)
 	sim.interrupt(ana, "hit")
-	var kept: bool = not ana.tracks.act.is_empty() and ana.tracks.act[0].action == "punch"
+	var kept: bool = not ana.queue.is_empty() and ana.queue[0].action == "punch"
 	_run(sim, 8)
 	out.append(["A landed punch keeps its recovery through a hit", kept and ana.idle()])
 
@@ -210,8 +215,8 @@ func _ready() -> void:
 ## Bruno steps from behind Ana into her view while she has a queue; true if she was interrupted.
 func _sight(sim: Simulation, ana: SimCharacter, bruno: SimCharacter, events: Array, setting: bool, forgotten: bool) -> bool:
 	for c in [ana, bruno]:
-		c.tracks.move.clear()
-		c.tracks.act.clear()
+		c.queue.clear()
+		c.stun_left = 0.0
 	ana.set_look(null)
 	ana.facing = 0.0
 	ana.pos = Vector3(3, 0, 4)
@@ -229,8 +234,8 @@ func _sight(sim: Simulation, ana: SimCharacter, bruno: SimCharacter, events: Arr
 
 func _reset(ana: SimCharacter, bruno: SimCharacter) -> void:
 	for c in [ana, bruno]:
-		c.tracks.move.clear()
-		c.tracks.act.clear()
+		c.queue.clear()
+		c.stun_left = 0.0
 		c.hit_at = -INF
 	ana.pos = Vector3(3, 0, 4)
 	ana.facing = 0.0

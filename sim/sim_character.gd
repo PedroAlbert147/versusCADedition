@@ -21,7 +21,10 @@ var stats := {
 	force = 4, perception = 4, durability = 4, charisma = 4, intellect = 4,
 	agility = 4, luck = 4, fighting = 4, aiming = 4,
 }
-var tracks := { move = [], act = [] }
+## Orders run one at a time, front first.
+var queue: Array = []
+## Hitstun seconds left: nothing new starts until it ends.
+var stun_left := 0.0
 var timer := Simulation.DECISION_TIME
 var seen: Array[int] = []
 var heard := {}
@@ -87,23 +90,23 @@ func remove(id: int) -> Dictionary:
 
 
 func stunned() -> bool:
-	return not tracks.move.is_empty() and tracks.move[0] is StunOrder
+	return stun_left > 0.0001
 
 
+## Nothing to run; a stunned character isn't asked yet (they can still premove).
 func idle() -> bool:
-	return tracks.move.is_empty() and tracks.act.is_empty()
+	return queue.is_empty() and not stunned()
 
 
 ## Stops every queued order (an interrupt) and returns them as draft steps, the way a client
-## sends them, so the player can confirm them again. Waits are dropped.
+## sends them, so the player can confirm them again. Waits are dropped. A landed action keeps its
+## recovery (an attack only once its impact is resolved).
 func cancel(sim: Simulation) -> Array:
-	var all: Array = tracks.move + tracks.act
-	all.sort_custom(func(x, y): return x.seq < y.seq)
 	var out := []
 	var look: Variant = null
 	var kept := []
-	for o: Order in all:
-		if o is StunOrder or o is ActionOrder and o.landed and (o.struck or o.data().get("kind") != "attack"):
+	for o: Order in queue:
+		if o is ActionOrder and o.landed and (o.struck or o.data().get("kind") != "attack"):
 			kept.append(o)
 			continue
 		o.cancelled = true
@@ -130,8 +133,7 @@ func cancel(sim: Simulation) -> Array:
 			elif o.target >= 0:
 				step.target = o.target
 			out.append(step)
-	tracks.move.assign(kept.filter(func(o): return o is StunOrder))
-	tracks.act.assign(kept.filter(func(o): return o is ActionOrder))
+	queue.assign(kept)
 	move_dir = Vector3.ZERO
 	timer = sim.decision_time
 	return out
@@ -206,7 +208,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 	var plans := []
 	var looks := []
 	var from := pos
-	for o in tracks.move:
+	for o in queue:
 		plans.append(o.plan(self))
 		var look: Variant = o.get("look")
 		if look is int:
@@ -215,55 +217,48 @@ func snapshot(sim: Simulation) -> Dictionary:
 			looks.append([from, look])
 		if o is WalkOrder:
 			from = o.target
-	var queue := []
-	for track in ["move", "act"]:
-		if not tracks[track].is_empty():
-			queue.append("%s: %s" % [track, ", then ".join(tracks[track].map(func(o): return o.describe()))])
+	var said: Array = queue.map(func(o): return o.describe())
+	if stunned():
+		said.push_front("stunned %.1f s" % stun_left)
 	return {
 		hands = hands.duplicate(), pockets = pockets.duplicate(true),
 		weight = Items.weight(carried()), weight_limit = weight_limit(),
 		tracking = track_id, steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
-		plans = plans, looks = looks, queue = " | ".join(queue) if queue else "nothing",
+		plans = plans, looks = looks, queue = ", then ".join(said) if said else "nothing",
 	}
 
 
-## Every queued order with its estimated seconds, when it ends counted from now (an order
-## waiting for another starts after it), and where to label it (null for none).
+## The stun, then every queued order, with its estimated seconds, when it ends counted from now,
+## and where to label it (null for none). Only an order already running overlaps the stun.
 func steps(sim: Simulation) -> Array:
-	var all: Array = tracks.move + tracks.act
-	all.sort_custom(func(x, y): return x.seq < y.seq)
-	var track_end := { move = 0.0, act = 0.0 }
-	var track_at := { move = pos, act = pos }
-	var ends := {}
-	var at_end := {}
-	var face := facing
 	var out := []
-	for o: Order in all:
-		var begin: float = track_end[o.track]
-		var from: Vector3 = track_at[o.track]
-		if o.after and ends.has(o.after):
-			begin = maxf(begin, ends[o.after])
-			from = at_end[o.after] if o.track == "act" else from
+	if stunned():
+		out.append({ text = "stunned %.1f s" % stun_left, seconds = stun_left, ends = stun_left, at = null })
+	var t := 0.0
+	var from := pos
+	var face := facing
+	for o: Order in queue:
+		if not o.started:
+			t = maxf(t, stun_left)
 		var e: Array = o.estimate(sim, self, from, face)
-		if o.track == "move":
-			face = e[2]
-		ends[o] = begin + e[0]
-		at_end[o] = e[1]
-		track_end[o.track] = ends[o]
-		track_at[o.track] = e[1]
+		from = e[1]
+		face = e[2]
+		t += e[0]
 		var label: Variant = null
 		var extra := {}
 		if o is WalkOrder:
 			label = o.target
-		elif o is LookOrder and o.look is Vector3:
-			label = o.look
+			extra = { looks = true }
+		elif o is LookOrder:
+			label = o.look if o.look is Vector3 else null
+			extra = { looks = true }
 		elif o is ActionOrder:
 			label = sim.objects[o.object].point() if o.object else e[1]
 			extra = { action = o.action }
 			if o.object:
 				extra.object = o.object
-		var step := { track = o.track, text = o.describe(), seconds = e[0], ends = ends[o], at = label }
+		var step := { text = o.describe(), seconds = e[0], ends = t, at = label }
 		step.merge(extra)
 		out.append(step)
 	return out

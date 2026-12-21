@@ -1,15 +1,14 @@
 class_name Order
 extends RefCounted
 
-## Every input becomes an Order. It runs on one track ("move" or "act") until step() returns true.
+## Every input becomes an Order. Orders run one at a time from the character's queue, each until
+## step() returns true.
 
-var track := "act"
 var started := false
 var done := false
 var cancelled := false
-## Placement order, and the order this one waits for before it starts (null: none).
+## Placement order.
 var seq := 0
-var after: Order
 
 
 func start(_sim: Simulation, _ch: SimCharacter) -> void:

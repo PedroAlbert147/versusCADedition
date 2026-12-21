@@ -77,8 +77,8 @@ func _process(delta: float) -> void:
 
 ## Turns a confirmed draft into orders, all or none. A walk must be reachable from the waypoint
 ## before it; a character can be tracked only if seen now, otherwise the look falls back to the clicked spot.
-## An action must reach its object from the waypoint before it, and starts when that waypoint is
-## reached; moves placed after an action wait for it to end.
+## An action must reach its object from the waypoint before it. Orders run one at a time, in the
+## order they were placed.
 func _handle(from: int, msg: Dictionary) -> void:
 	var ch: SimCharacter = characters[from]
 	match msg.get("type"):
@@ -101,22 +101,22 @@ func _handle(from: int, msg: Dictionary) -> void:
 				sim.order(ch, WaitOrder.new(1.0))
 		"orders":
 			var steps = msg.get("steps")
-			if not steps is Array or ch.tracks.move.size() + steps.size() > MAX_QUEUE:
+			if not steps is Array or ch.queue.size() + steps.size() > MAX_QUEUE:
 				return
 			var orders: Array[Order] = []
 			var waypoint := _last_waypoint(ch)
-			var last: Order = ch.tracks.move.back() if not ch.tracks.move.is_empty() else null
-			var look: Variant = last.look if last is LookOrder or last is WalkOrder else null
-			var look_name: String = last.look_name if last is LookOrder or last is WalkOrder else ""
-			if not (last is LookOrder or last is WalkOrder) and ch.track_id >= 0:
+			var last: Order = null
+			var changes := {}
+			for o in ch.queue:
+				if o is LookOrder or o is WalkOrder:
+					last = o
+				elif o is ActionOrder:
+					_change(changes, o)
+			var look: Variant = last.look if last else null
+			var look_name: String = last.look_name if last else ""
+			if last == null and ch.track_id >= 0:
 				look = ch.track_id
 				look_name = sim.characters[ch.track_id].name
-			var last_action: Order = null
-			var changes := {}
-			for o in ch.tracks.act:
-				if o is ActionOrder:
-					last_action = o
-					_change(changes, o)
 			for step in steps:
 				if not step is Dictionary:
 					return
@@ -130,7 +130,6 @@ func _handle(from: int, msg: Dictionary) -> void:
 							_send_state(from)
 							return
 						orders.append(WalkOrder.new(to, look, look_name))
-						orders[-1].after = last_action
 						orders[-1].changes = changes.duplicate(true)
 						last = orders[-1]
 						waypoint = to
@@ -143,7 +142,6 @@ func _handle(from: int, msg: Dictionary) -> void:
 							look = target
 							look_name = sim.characters[target].name
 						orders.append(LookOrder.new(look, look_name))
-						orders[-1].after = last_action
 						last = orders[-1]
 					"action":
 						var o := _action(ch, step, waypoint)
@@ -152,10 +150,8 @@ func _handle(from: int, msg: Dictionary) -> void:
 								action = str(step.get("action")), object = "that", why = "not possible from there" })
 							_send_state(from)
 							return
-						last_action = o
-						last_action.after = last
-						orders.append(last_action)
-						_change(changes, last_action)
+						orders.append(o)
+						_change(changes, o)
 					_:
 						return
 			for o in orders:
@@ -204,9 +200,9 @@ func _change(changes: Dictionary, o: ActionOrder) -> void:
 
 
 func _last_waypoint(ch: SimCharacter) -> Vector3:
-	for i in range(ch.tracks.move.size() - 1, -1, -1):
-		if ch.tracks.move[i] is WalkOrder:
-			return ch.tracks.move[i].target
+	for i in range(ch.queue.size() - 1, -1, -1):
+		if ch.queue[i] is WalkOrder:
+			return ch.queue[i].target
 	return ch.pos
 
 

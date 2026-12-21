@@ -27,7 +27,6 @@ func _init(action_name: String, on: Variant = null) -> void:
 		object = on
 	elif on is int:
 		target = on
-	track = Actions.all()[action].get("track", "act")
 
 
 func data() -> Dictionary:

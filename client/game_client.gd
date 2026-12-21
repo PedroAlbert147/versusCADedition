@@ -315,7 +315,7 @@ func _draft_view() -> Dictionary:
 	var tags := []
 	var steps := []
 	var look: Variant = null
-	if state.me.steps.is_empty():
+	if not state.me.steps.any(func(s): return s.get("looks", false)):
 		for c in state.others:
 			if c.id == state.me.get("tracking", -1):
 				look = c.pos
@@ -326,7 +326,6 @@ func _draft_view() -> Dictionary:
 		ends = maxf(ends, st.ends)
 	for d in draft:
 		var seconds := 0.0
-		var track := "move"
 		var text: String = d.type
 		match d.type:
 			"walk":
@@ -349,11 +348,10 @@ func _draft_view() -> Dictionary:
 				text = "turn"
 			"action":
 				seconds = Actions.seconds(d.action)
-				track = Actions.all()[d.action].get("track", "act")
 				text = d.action
 		ends += seconds
 		tags.append([d.get("to", d.get("at")), ends])
-		steps.append({ track = track, text = text, seconds = seconds, ends = ends })
+		steps.append({ text = text, seconds = seconds, ends = ends })
 	return { plans = plans, looks = looks, tags = tags, steps = steps, end = _draft_end() }
 
 

@@ -77,11 +77,11 @@ The whole match runs on one clock, and every order takes as long as it actually 
 - **Premoves:** players queue as many orders as they like, up to the whole match.
 - **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer; when it runs out, their character waits.
 - **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
-  - **Built so far: a hit.** It cancels the target's whole queue, both tracks, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands.
+  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands.
   - **The cancelled steps come back as the draft**, ahead of anything already sketched: Space carries on as planned, Backspace trims, Esc drops them. The rules are unchanged (the steps must be confirmed again, and the server re-checks them); if the decision timer runs out, the character waits rather than resumes, so a hit always costs a moment.
   - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
   - **Recovery survives a hit:** a hit clears the queue, but an action that has already landed keeps running to its end, so a fast attack still leaves its user open for the rest of its cost.
-  - **Hitstun:** a hit also stuns the target: nothing new starts until it ends (actions already landed keep running, and interrupts don't cancel it). By default it lasts the rest of the attack's cost after it lands (0.8 s for a punch), so attacker and target are free at the same moment; an action can set its own `stun` in the data. Without it, landing a hit left the attacker in recovery while the target could answer at once.
+  - **Hitstun:** a hit also stuns the target (a status, not a queued order): nothing new starts until it ends, though the player can premove (actions already landed keep running, and interrupts don't cancel it). By default it lasts the rest of the attack's cost after it lands (0.8 s for a punch), so attacker and target are free at the same moment; an action can set its own `stun` in the data. Without it, landing a hit left the attacker in recovery while the target could answer at once.
   - **A block that holds frees the defender at once:** the guard ends the moment it stops an attack, while the attacker is still recovering (about 0.8 s after a punch), so reading an attack right earns a counter. Without it, every exchange after a hit started even and a fight became a loop of coin flips. A hit through a guard shows as "guard broken" with both rolls.
   - **Hit cooldown (anti-stunlock):** after a hit interrupts a character, further hits within 1 s (placeholder) still wound but don't interrupt or stun, so a stream of hits can't keep someone from acting.
   - **Same tick:** attacks landing on the same tick resolve in tiebreak order (d20 plus the attack's stat modifier, then the higher stat, then chance); an attacker hit first is interrupted, so their attack never lands.
@@ -161,14 +161,13 @@ Sight and sound are simulated in 3D; the server sends each client only what its 
 - **Darkness on screen:** the map is not secret, so each client draws its own visibility from the map geometry; the server filters only characters, objects and events.
 - **Slice placeholders (2026-12-21):** sight range 30 m with no lighting yet; footsteps once a second, 45 at 1 m, minus 20·log10(distance), minus each surface crossed (concrete 30, wood 10, glass 6, dirt 40); heard at 15 or more, 2 less per Perception modifier point. A character is told when they start or stop seeing someone and when they hear something they can't see.
 
-## Action tracks
+## Actions
 
-Each character runs two tracks side by side, a movement track and a general action track, each with its own queue; looking is free.
+Each character runs one queue of orders, one at a time (2026-12-21); when one ends, the next starts on the same tick. The two tracks, movement and general action, came from the tabletop's one move plus one action per turn; with durations, the turn is gone, and two queues complicated drafts, interrupts and conditionals.
 
 *Diagram (online doc, predates action tracks): Every player picks a move and an action, then all resolve together*
 
-- **Movement track:** walk, run, jump and similar.
-- **General action track:** attack, block, open, loot, reload, a conditional order and so on. A character can walk and reload at the same time.
+- **Nothing combines except looking:** a look rides inside walks (see Controls). Attacking means stopping, and so does a guard. To chase, walk then punch, or `when Bruno is in reach: punch Bruno; otherwise: walk to Bruno`.
 - **Looking:** turning costs no action, only the time it takes to turn. Looking is an order like any other (see Controls).
 - **Decisions:** short actions mean frequent decisions (fights); long ones mean few (a long walk).
 - **Stats:** all nine from the rulebook, 1 to 10: Force, Perception, Durability, Charisma, Intellect, Agility, Luck, Fighting, Aiming. The vertical slice uses Fighting, Force, Durability, Agility and Perception.
@@ -183,7 +182,6 @@ Each character runs two tracks side by side, a movement track and a general acti
 - **Melee is target-locked:** an attack picks its target when it starts; no hitboxes or animation sync. At impact it lands if the target is still within reach plus a leeway (placeholder 0.5 m), so short attacks can't be escaped by walking away (a block or another defence must answer them), while a slow attack with a long wind-up can be.
 - **Wide attacks (later, for weapons):** an area property in the attack's data (such as a 90° arc within 1.2 m). At impact everyone inside the area, not only the target, rolls to defend, so swinging in a crowded hallway risks hitting a bystander or an ally.
 - **Same tick:** when actions land on the same tick, a tiebreak roll with contextual modifiers decides which goes first; the first can cancel the other (specifics later).
-- **Open:** which actions can run together on both tracks. Decided: an action placed after a waypoint starts when it is reached, and later moves wait for it (2026-12-21).
 
 ## Orders and controls
 
@@ -196,12 +194,12 @@ Every input, whether a click, a button or a typed command, becomes the same inte
   - Left click on the ground: walk there. A spot the character can't reach (a wall top, a crate, outside the map) is refused, and nothing is queued.
   - Right click on the ground: look there. Right click on a visible character: a menu of what can be done to them (for now look at, walk to; step 6 adds actions). Right click on an object (a door): look at it, plus every action that fits it and reaches it from where the draft ends.
   - **Actions never add walks.** An action shows in the menu only when the end of the draft (the last placed walk node, or where the character stands) is within its reach, so it appears right after placing a walk node close enough. The terminal will get its own rules.
-  - **A draft runs in the order it was placed.** An action starts when the character reaches the waypoint it was placed after, and moves placed after an action wait until it ends (walk to the door, open it, walk through). Routes treat a closed door as a wall, unless an earlier step in the queue or draft opens it: the plan assumes the open works. If it doesn't, the walk stops at the door. A close order in the queue blocks routes through that door again. Each player plans from the door states their character last perceived. Actions not tied to a waypoint, which can run during a walk (reloading), come later.
+  - **A draft runs in the order it was placed.** An action starts when the character reaches the waypoint it was placed after, and moves placed after an action wait until it ends (walk to the door, open it, walk through). Routes treat a closed door as a wall, unless an earlier step in the queue or draft opens it: the plan assumes the open works. If it doesn't, the walk stops at the door. A close order in the queue blocks routes through that door again. Each player plans from the door states their character last perceived.
   - Clicks land on the surface drawn under the mouse (a ramp, an upper floor), skipping what the cutaway hides.
 - **Looking (as in Door Kickers):** a look order is placed and queued like any other order; the character never follows the cursor in real time.
   - By default a character faces the way it walks.
   - A look sits at a waypoint (the end of the queue, or where the character stands): the character turns there to face the chosen spot, and the next walk keeps facing it (covering a door while crossing a room). The look holds until a later walk without one.
-  - The turn is an order on the movement track.
+  - The turn is an order in the queue like any other.
   - Turning takes time (placeholder 360° per second; Agility may change it later).
   - **Tracking:** looking at a character keeps facing them while they're seen. If they drop out of view, the character keeps turning toward where they were heading, from what was seen, for a short grace (placeholder 1 s), and locks back on if they reappear. That way a third player walking between them doesn't break it. After the grace, the character faces the last seen spot. Static objects (a crate) are a fixed look.
   - The mouse only previews where a look would point. In the terminal: `while looking at …`.
@@ -227,10 +225,14 @@ A conditional is a hedge, and each condition costs a roll penalty, so a correct 
 
 - **Form:** `when <trigger>: <action>`, repeated as needed, always ending with `otherwise: <action>`.
 - **Evaluation:** top to bottom; the first true condition runs, and `otherwise` runs if none is true.
-- **Penalty:** each `when` adds a penalty to whichever branch runs, `otherwise` included.
-- **Agility:** reduces the penalty, never to better than −1.
+- **A watch (2026-12-21):** when the step comes up, `otherwise` starts, and the triggers are watched while it runs; the watch lasts as long as `otherwise` does. If a trigger fires, `otherwise` stops (dropped, not resumed) and that branch runs instead. A trigger already true when the step starts fires at once, so `when Bruno is in reach: punch Bruno; otherwise: walk to Bruno` also works as a plain check.
+- **After a branch:** the queue carries on with the next step. Each conditional fires once; triggers aren't watched while the branch runs. Later steps can still be stopped by an ordinary interrupt.
+- **Branches can be any action:** a move and an attack can share one conditional (there is one queue).
+- **Cost:** a branch that rolls gets −1 per condition (placeholder); a branch that doesn't roll (walk, open, wait) starts 0.1 s later per condition (placeholder). Any branch pays, `otherwise` included: an action controlled by a conditional is always slower or weaker than a plain command.
+- **Agility:** used to reduce the penalty, never to better than −1; with a base of −1 that needs rethinking (open).
 - **Triggers:** only things the character can perceive (FOV, hiding, noise).
-- **Interrupts:** an event a queued conditional covers runs that branch and does not interrupt the queue, so careful premoving pays off.
+- **Triggers and interrupts are separate lists:** interrupts are a short fixed set (seeing someone, a hit, later seeing a trap); triggers are a wider vocabulary for conditionals, including states that should never interrupt (someone in reach, low health). Underneath, both read one event stream, so merging them later stays cheap.
+- **Covering:** a trigger covers the interrupt about the same subject: `when I see Bruno` covers seeing Bruno, not a third player; `when I see someone` covers anyone. An interrupt the conditional doesn't mention still interrupts. Triggers with no matching interrupt cover nothing.
 - **No hard cap** on the number of conditions: the growing penalty limits long chains.
 
 *Diagram: The first true condition runs; every condition weakens the roll (conditional evaluation · 2 conditions and a fallback)*
@@ -240,15 +242,15 @@ Conditions are checked top to bottom; the first true one runs, and the penalty f
 | Command | Conditions | Penalty (placeholder) |
 | --- | --- | --- |
 | `block` | 0 | none |
-| `when attacked: block; otherwise: search locker 3` | 1 | −2 |
-| `when attacked: block; when enemy flees: chase; otherwise: search locker 3` | 2 | −4 |
-| three conditions | 3 | −6 |
+| `when attacked: block; otherwise: search locker 3` | 1 | −1 |
+| `when attacked: block; when enemy flees: chase; otherwise: search locker 3` | 2 | −2 |
+| three conditions | 3 | −3 |
 
-Worked example with the rulebook’s Versus formula. A punches B; both have Fighting 4 (modifier 0), both roll 12, Block has DL +2, defender wins ties.
+Worked example with the rulebook’s Versus formula. A punches B; both have Fighting 4 (modifier 0), A rolls 13 and B rolls 12, Block has DL +2, defender wins ties.
 
-- B wrote `block`: A gets 12, B gets 12 + 2 = 14. **Blocked.**
-- B wrote one conditional: B gets 12 + 2 − 2 = 12. **Blocked on the tie.**
-- B wrote two conditions: B gets 12 + 2 − 4 = 10. **The punch lands.**
+- B wrote `block`: A gets 13, B gets 12 + 2 = 14. **Blocked.**
+- B wrote one conditional: B gets 12 + 2 − 1 = 13. **Blocked on the tie.**
+- B wrote two conditions: B gets 12 + 2 − 2 = 12. **The punch lands.**
 
 **Under consideration:** a “prepared” bonus for plain commands instead of a penalty for conditionals. The gap is the same, but it feels like a reward. Penalty values get tuned in playtests.
 
@@ -269,8 +271,8 @@ These topics are not designed yet.
 - [ ] **Drawing heights in 2D:** height sorting, cutaways and lights at several heights.
 - [ ] **Chunks:** chunk size, what each chunk holds, what runs in distant chunks.
 - [ ] **Data schema:** property names and types, how requirements and effects are written. Decided: objects carry only properties; actions state their requirements (2026-12-20).
-- [ ] **Combining actions:** which actions can run together on the two tracks.
-- [x] **Timing:** no fixed turns; each action has its own duration, on two tracks (2026-12-20).
+- [x] **Combining actions:** one queue; nothing combines except looking (2026-12-21).
+- [x] **Timing:** no fixed turns; each action has its own duration (2026-12-20); one queue per character (2026-12-21).
 - [ ] **Tiebreak roll:** its modifiers.
 - [ ] **Action durations:** values per action, and how stats change them.
 - [ ] **Expertises:** when they apply, with no referee to decide.
@@ -280,7 +282,8 @@ These topics are not designed yet.
 - [ ] **Director:** which events it can fire, and when.
 - [ ] **Hosting:** a player hosts or a dedicated server.
 - [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the clock.
-- [ ] **Tuning:** conditional penalties and the decision timer.
+- [ ] **Tuning:** conditional penalties and delays, how Agility changes them, and the decision timer.
+- [ ] **Running and interrupts (Pedro's idea):** walking past a trap you see interrupts you; running doesn't allow that interrupt, so you fall in. Probably not every interrupt: a hit should still stop a runner. Needs traps and running first.
 - [ ] **Drafts and conditionals:** how a sketched draft, and erasing it, works with the terminal's conditionals.
 - [ ] **Duration scale:** the exact anchor times (set by combat timings), more palette themes, and maybe colouring a step by its own time instead of the total.
 - [ ] **NPC brains:** the autopilot brain (wander, glance around; track and approach anyone seen) is a first stand-in for NPC decision making.
@@ -293,6 +296,11 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-21 | One queue per character; nothing combines except looking | The two tracks came from one move plus one action per turn; with durations they only complicated drafts, interrupts and conditionals. Pairing actions with `while` was considered and rejected |
+| 2026-12-21 | Conditional cost: −1 per condition on rolls, 0.1 s per condition on branches that don't roll, `otherwise` included | A conditional on a walk would otherwise be free, and everyone would wrap every walk in one |
+| 2026-12-21 | Interrupts and triggers are separate lists; a trigger covers the interrupt about the same subject | Triggers want states that should never interrupt (in reach, low health); one shared list was considered |
+| 2026-12-21 | After a branch fires, the queue carries on; each conditional fires once | Planning ahead should save the rest of the plan; clearing the queue would make a conditional buy only the first reaction |
+| 2026-12-21 | A conditional is a watch: `otherwise` runs while the triggers are watched | A one-time check at the start of the step would almost never catch an attack |
 | 2026-12-21 | A landed action keeps its recovery through a hit; a hit interrupts at most once per second; attacks can be ordered 0.5 m beyond reach plus leeway | Pedro's playtest: punches traded every 0.2 s because hits cancelled recovery; near misses of punch range were frustrating; stunlocks by spamming punches |
 | 2026-12-21 | A successful block ends the guard at once, freeing the defender while the attacker recovers | Pedro's playtest: after a hit both fighters were free together, so nothing broke the loop; a parry action that stuns was the alternative |
 | 2026-12-21 | Loot: contents decided on the first search with the searcher's Luck; search reveals, then one fixed-duration swap moves any number of items | Pedro: keeps Luck meaningful; arranging items is one action whatever is moved |

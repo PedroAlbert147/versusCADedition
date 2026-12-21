@@ -1,7 +1,7 @@
 class_name Timeline
 extends Control
 
-## Every queued order of each character as blocks along the clock, one lane per track.
+## Every queued order of each character as blocks along the clock, one lane each.
 ## Block width is the estimated duration; its colour, like the tags, shows when it finishes; outlined blocks are the
 ## player's own draft, not yet confirmed. Rows: {name, color, steps, draft, idle}. Characters that
 ## are only waiting share one line instead of rows.
@@ -22,7 +22,7 @@ func _draw() -> void:
 	if rows.is_empty() and waiting == "":
 		return
 	var view := get_viewport_rect().size
-	size = Vector2(view.x - 16, 26 + rows.size() * (2 * LANE + GAP) + (LANE if waiting != "" else 0))
+	size = Vector2(view.x - 16, 26 + rows.size() * (LANE + GAP) + (LANE if waiting != "" else 0))
 	position = Vector2(8, view.y - size.y - 44)
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.78))
@@ -41,22 +41,14 @@ func _draw() -> void:
 		t += step
 	var y := 22.0
 	for r in rows:
-		draw_string(font, Vector2(6, y + LANE - 4), r.name, HORIZONTAL_ALIGNMENT_LEFT, NAME_W - 38, 13, r.color.lightened(0.3))
-		for track in ["move", "act"]:
-			draw_string(font, Vector2(NAME_W - 34, y + LANE - 5), track, HORIZONTAL_ALIGNMENT_LEFT, 32, 10, Color(1, 1, 1, 0.5))
-			var empty := true
-			for st in r.steps:
-				if st.track == track:
-					_block(y, st, px, false)
-					empty = false
-			for st in r.draft:
-				if st.track == track:
-					_block(y, st, px, true)
-					empty = false
-			if empty and track == "move" and r.idle != "":
-				draw_string(font, Vector2(NAME_W + 4, y + LANE - 5), r.idle, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.7))
-			y += LANE
-		y += GAP
+		draw_string(font, Vector2(6, y + LANE - 4), r.name, HORIZONTAL_ALIGNMENT_LEFT, NAME_W - 8, 13, r.color.lightened(0.3))
+		for st in r.steps:
+			_block(y, st, px, false)
+		for st in r.draft:
+			_block(y, st, px, true)
+		if r.steps.is_empty() and r.draft.is_empty() and r.idle != "":
+			draw_string(font, Vector2(NAME_W + 4, y + LANE - 5), r.idle, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.7))
+		y += LANE + GAP
 	if waiting != "":
 		draw_string(font, Vector2(6, y + LANE - 6), "Waiting: " + waiting, HORIZONTAL_ALIGNMENT_LEFT, size.x - 12, 11, Color(1, 1, 1, 0.6))
 

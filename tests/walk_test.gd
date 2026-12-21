@@ -42,7 +42,7 @@ func _on_look(p: Vector3) -> void:
 
 func _on_walk(p: Vector3) -> void:
 	var ch := sim.characters[view.world.focus]
-	var last: Order = ch.tracks.move.back() if not ch.tracks.move.is_empty() else null
+	var last: Order = ch.queue.back() if not ch.queue.is_empty() else null
 	var look: Variant = null
 	if last is LookOrder:
 		look = last.look

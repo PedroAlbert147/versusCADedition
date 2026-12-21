@@ -29,9 +29,7 @@ func _ready() -> void:
 
 	var w1 := WalkOrder.new(Vector3(7, 0, 7.2))
 	var act := ActionOrder.new("open", "FrontDoor")
-	act.after = w1
 	var w2 := WalkOrder.new(Vector3(7, 0, 11))
-	w2.after = act
 	w2.changes = opened
 	for o in [w1, act, w2]:
 		sim.order(ana, o)
