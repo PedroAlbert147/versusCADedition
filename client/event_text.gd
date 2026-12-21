@@ -12,6 +12,7 @@ static func text(e: Dictionary, roster: Dictionary) -> String:
 		"wait": return "%s waits (decision timer)" % who
 		"sees": return "%s sees %s" % [who, name_of(e.target, roster)]
 		"loses_sight": return "%s loses sight of %s" % [who, name_of(e.target, roster)]
+		"refused": return "%s can't go there" % who
 		"hears": return "%s hears %s%s" % [who, e.sound, " (muffled)" if e.muffled else ""]
 	return "%s: %s" % [who, e.kind]
 

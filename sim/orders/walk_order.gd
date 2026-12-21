@@ -5,17 +5,21 @@ var target: Vector3
 var path := PackedVector3Array()
 var next := 1
 var look: Variant = null
+var look_name := ""
+var _est_from := Vector3.INF
+var _est_path := PackedVector3Array()
 
 
-## look: a point to face during this walk and after it; null faces the way it walks.
-func _init(to: Vector3, look_at: Variant = null) -> void:
+## look: a point or a character id to face during this walk and after it; null faces the way it walks.
+func _init(to: Vector3, look_at: Variant = null, label := "") -> void:
 	target = to
 	look = look_at
+	look_name = label
 	track = "move"
 
 
 func start(sim: Simulation, ch: SimCharacter) -> void:
-	ch.look_target = look
+	ch.set_look(look)
 	path = sim.find_path(ch.pos, target)
 	if path.size() < 2:
 		sim.emit_event("cant_reach", ch)
@@ -26,7 +30,7 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 func describe() -> String:
 	var text := "walk to x%.1f y%.1f h%.1f" % [target.x, target.z, target.y]
 	if look != null:
-		text += " facing x%.1f y%.1f" % [look.x, look.z]
+		text += " " + Order.look_text(look, look_name)
 	return text
 
 
@@ -58,3 +62,21 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 			sim.emit_event("arrive", ch)
 		return true
 	return false
+
+
+func estimate(sim: Simulation, ch: SimCharacter, from: Vector3, facing: float) -> Array:
+	var route: PackedVector3Array
+	if started:
+		route = plan(ch)
+	else:
+		if not from.is_equal_approx(_est_from):
+			_est_from = from
+			_est_path = sim.find_path(from, target)
+		route = _est_path
+	var end_facing := facing
+	if look is Vector3:
+		end_facing = Order.turn_time(facing, target, look)[1]
+	elif route.size() >= 2:
+		var d := route[-1] - route[-2]
+		end_facing = atan2(d.z, d.x)
+	return [Order.path_length(route) / Simulation.WALK_SPEED, target, end_facing]

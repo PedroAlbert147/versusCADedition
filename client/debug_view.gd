@@ -1,26 +1,55 @@
 class_name DebugView
 extends Node2D
 
-## Tab: follow the next character. Mouse wheel: zoom.
-## Left click: ground_clicked. Right click: look_clicked.
-## The mouse position is only a preview. All points are at the followed character's height.
+## Tab: follow the next character (when allowed). Mouse wheel: zoom.
+## Space: confirm_pressed. Backspace: undo_pressed. Esc: closes the menu, or clear_pressed.
+## Left click: ground_clicked. Right click: target_clicked on a visible character, otherwise look_clicked.
+## Clicks land on the first surface under the mouse, skipping what the cutaway hides.
+## The mouse position is only a preview.
 
 signal ground_clicked(point: Vector3)
 signal look_clicked(point: Vector3)
+signal target_clicked(target: Dictionary, screen: Vector2)
+signal confirm_pressed
+signal undo_pressed
+signal clear_pressed
 
 var world := WorldView.new()
 var camera := Camera2D.new()
 var hud := Label.new()
+var ui := CanvasLayer.new()
+var texts := Node2D.new()
+var timeline := Timeline.new()
+var dev := DevPanel.new()
+var dev_button := Button.new()
 var allow_tab := true
+var _menu: Control
 
 
 func _ready() -> void:
 	add_child(world)
 	add_child(camera)
-	var layer := CanvasLayer.new()
-	add_child(layer)
+	add_child(texts)
+	add_child(ui)
 	hud.position = Vector2(8, 8)
-	layer.add_child(hud)
+	ui.add_child(hud)
+	timeline.visible = false
+	timeline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(timeline)
+	dev_button.text = "Dev"
+	dev_button.focus_mode = Control.FOCUS_NONE
+	dev_button.toggle_mode = true
+	ui.add_child(dev_button)
+	dev_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	dev_button.toggled.connect(func(on): dev.visible = on)
+	dev.visible = false
+	ui.add_child(dev)
+	dev.alignment = FlowContainer.ALIGNMENT_END
+	dev.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	dev.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	dev.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	dev.offset_right = -56
+	dev.offset_bottom = -8
 
 
 func _process(_delta: float) -> void:
@@ -36,30 +65,111 @@ func say(pos: Vector3, text: String, color: Color) -> void:
 	label.position = WorldView.project(pos + Vector3(0, 2.2, 0)) - Vector2(120, 10)
 	label.add_theme_color_override("font_color", color.lightened(0.4))
 	label.z_index = 10
-	add_child(label)
+	texts.add_child(label)
 	var tween := label.create_tween().set_parallel()
 	tween.tween_property(label, "position:y", label.position.y - 30, 2.5)
 	tween.tween_property(label, "modulate:a", 0.0, 2.5)
 	tween.chain().tween_callback(label.queue_free)
 
 
-func ground_point(screen: Vector2) -> Vector3:
+## A small menu at a screen point: entries are [label, Callable] pairs. Any other click closes it.
+func show_menu(screen: Vector2, entries: Array) -> void:
+	close_menu()
+	var box := VBoxContainer.new()
+	var panel := PanelContainer.new()
+	panel.add_child(box)
+	panel.position = screen
+	for entry in entries:
+		var button := Button.new()
+		button.text = entry[0]
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var action: Callable = entry[1]
+		button.pressed.connect(func():
+			close_menu()
+			action.call())
+		box.add_child(button)
+	ui.add_child(panel)
+	_menu = panel
+
+
+func close_menu() -> void:
+	if is_instance_valid(_menu):
+		_menu.queue_free()
+	_menu = null
+
+
+## The first surface under a screen point. A screen point is a slanted line through the world:
+## every height h at ground position (x, y + h * K). Pieces the cutaway hides are skipped.
+func pick(screen: Vector2) -> Vector3:
 	var m := get_canvas_transform().affine_inverse() * screen / WorldView.SCALE
 	var h: float = world.characters[world.focus].pos.y if not world.characters.is_empty() else 0.0
+	if world.space:
+		var limit := h + WorldView.CUTOFF
+		var high := h + 20.0
+		var low := h - 20.0
+		var query := PhysicsRayQueryParameters3D.create(
+			Vector3(m.x, high, m.y + high * WorldView.K), Vector3(m.x, low, m.y + low * WorldView.K),
+			WorldBuilder.LAYER_MOVEMENT)
+		for i in 8:
+			var hit := world.space.intersect_ray(query)
+			if hit.is_empty():
+				break
+			if hit.collider.get_meta("base", 0.0) < limit:
+				return hit.position
+			query.exclude += [hit.rid]
 	return Vector3(m.x, h, m.y + h * WorldView.K)
+
+
+## A visible character drawn under a screen point, other than the followed one.
+func character_at(screen: Vector2) -> Dictionary:
+	if world.characters.is_empty():
+		return {}
+	var p := get_canvas_transform().affine_inverse() * screen
+	var f := world.characters[world.focus]
+	for c in world.characters:
+		if c.id == f.id or not f.seen.has(c.id):
+			continue
+		var feet := WorldView.project(c.pos)
+		var head := WorldView.project(c.pos + Vector3(0, 1.7, 0))
+		if Geometry2D.get_closest_point_to_segment(p, feet, head).distance_to(p) < 0.35 * WorldView.SCALE:
+			return c
+	return {}
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if allow_tab and event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		world.focus = (world.focus + 1) % world.characters.size()
+		close_menu()
+		for label in texts.get_children():
+			label.queue_free()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE:
+				if is_instance_valid(_menu):
+					close_menu()
+				else:
+					clear_pressed.emit()
+			KEY_F1:
+				dev_button.button_pressed = not dev_button.button_pressed
+			KEY_SPACE:
+				close_menu()
+				confirm_pressed.emit()
+			KEY_BACKSPACE:
+				undo_pressed.emit()
 	elif event is InputEventMouseMotion:
-		world.preview = ground_point(event.position)
+		world.preview = pick(event.position)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				ground_clicked.emit(ground_point(event.position))
+				close_menu()
+				ground_clicked.emit(pick(event.position))
 			MOUSE_BUTTON_RIGHT:
-				look_clicked.emit(ground_point(event.position))
+				close_menu()
+				var target := character_at(event.position)
+				if target.is_empty():
+					look_clicked.emit(pick(event.position))
+				else:
+					target_clicked.emit(target, event.position)
 			MOUSE_BUTTON_WHEEL_UP:
 				camera.zoom *= 1.1
 			MOUSE_BUTTON_WHEEL_DOWN:

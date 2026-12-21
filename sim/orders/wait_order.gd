@@ -15,3 +15,7 @@ func describe() -> String:
 func step(_sim: Simulation, _ch: SimCharacter, dt: float) -> bool:
 	left -= dt
 	return left <= 0
+
+
+func estimate(_sim: Simulation, _ch: SimCharacter, from: Vector3, facing: float) -> Array:
+	return [maxf(left, 0.0), from, facing]

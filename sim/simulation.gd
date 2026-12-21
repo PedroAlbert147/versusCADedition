@@ -9,9 +9,9 @@ signal event(e: Dictionary)
 const TICK := 0.1
 const WALK_SPEED := 1.4
 const DECISION_TIME := 3.0
-const BODY_RADIUS := 0.3
-const NAV_CELL := 0.1
+const BODY_RADIUS := Nav.BODY_RADIUS
 const TURN_SPEED := TAU
+const TRACK_GRACE := 1.0
 const STEP_INTERVAL := 1.0
 const FOOTSTEP_LOUDNESS := 45.0
 const HEAR_REPEAT := 3.0
@@ -19,32 +19,13 @@ const HEAR_REPEAT := 3.0
 var characters: Array[SimCharacter] = []
 var time := 0.0
 var running := false
+var rng := RandomNumberGenerator.new()
 var _carry := 0.0
 
 
 func load_map(map: Node) -> void:
 	WorldBuilder.build(map, self)
-	var nav_map := get_world_3d().navigation_map
-	NavigationServer3D.map_set_cell_size(nav_map, NAV_CELL)
-	NavigationServer3D.map_set_cell_height(nav_map, NAV_CELL)
-	var nav := NavigationMesh.new()
-	nav.cell_size = NAV_CELL
-	nav.cell_height = NAV_CELL
-	nav.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	nav.geometry_collision_mask = WorldBuilder.LAYER_MOVEMENT
-	nav.agent_radius = BODY_RADIUS
-	nav.agent_height = 1.7
-	nav.agent_max_climb = 0.2
-	var source := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nav, source, self)
-	NavigationServer3D.bake_from_source_geometry_data(nav, source)
-	var region := NavigationRegion3D.new()
-	region.navigation_mesh = nav
-	add_child(region)
-	var probe := nav.vertices[0]
-	while NavigationServer3D.map_get_iteration_id(nav_map) == 0 \
-			or not NavigationServer3D.map_get_closest_point_owner(nav_map, probe).is_valid():
-		await get_tree().physics_frame
+	await Nav.bake(self)
 
 
 func add_character(char_name: String, pos: Vector3, color: Color) -> SimCharacter:
@@ -69,6 +50,10 @@ func _process(delta: float) -> void:
 	if not running:
 		return
 	for ch in waiting_for():
+		if ch.brain:
+			for o in ch.brain.think(self, ch):
+				order(ch, o)
+			continue
 		ch.timer -= delta
 		if ch.timer <= 0:
 			emit_event("wait", ch)
@@ -121,6 +106,7 @@ func _update_sight() -> void:
 			if not now.has(id):
 				emit_event("loses_sight", a, { target = id, pos = characters[id].pos }, [a.id])
 		a.seen = now
+		a.update_tracking(self, TICK)
 
 
 ## A sound made by a character; everyone who hears it and can't see the source is told.
@@ -149,8 +135,11 @@ func emit_event(kind: String, ch: SimCharacter, data := {}, to: Array = []) -> v
 
 
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var map := get_world_3d().navigation_map
-	return NavigationServer3D.map_get_path(map, from, NavigationServer3D.map_get_closest_point(map, to), true)
+	return Nav.path(self, from, to)
+
+
+func reachable(from: Vector3, to: Vector3) -> bool:
+	return Nav.reachable(self, from, to)
 
 
 func blocked(ch: SimCharacter, pos: Vector3) -> bool:

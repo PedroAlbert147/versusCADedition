@@ -50,7 +50,7 @@ func _on_walk(p: Vector3) -> void:
 
 
 func _process(_delta: float) -> void:
-	view.world.characters.assign(sim.characters.map(func(c): return c.snapshot()))
+	view.world.characters.assign(sim.characters.map(func(c): return c.snapshot(sim)))
 	var waiting := sim.waiting_for().map(func(c): return "%s (%.0f s)" % [c.name, maxf(c.timer, 0)])
 	var queues := view.world.characters.map(func(c): return "%s: %s" % [c.name, c.queue])
 	view.hud.text = "Clock: %.1f s\nWaiting for: %s\n%s" % [sim.time, ", ".join(waiting) if waiting else "nobody", "\n".join(queues)]

@@ -2,6 +2,9 @@ extends Control
 
 ## A server and two clients in one window: Ana on the left, Bruno on the right.
 ## Each client only knows what the server sends it. Click in a half to give that player orders.
+## Bruno starts on autopilot so the clock doesn't stop for him.
+
+@export var demo := true
 
 var server := GameServer.new()
 var clients: Array[GameClient] = []
@@ -31,12 +34,17 @@ func _ready() -> void:
 		clients.append(client)
 		while client.me_id < 0:
 			await get_tree().process_frame
+	clients[1].send({ type = "dev", autopilot = clients[1].me_id, on = true })
 	for c in clients:
+		if not demo:
+			break
 		if c.me_id == 0:
-			c.send({ type = "walk", to = Vector3(9, 3.2, 4) })
-			c.send({ type = "look", at = Vector3(15, 0, 6) })
-			c.send({ type = "walk", to = Vector3(2, 0, 6) })
+			c.send({ type = "orders", steps = [
+				{ type = "walk", to = Vector3(9, 3.2, 4) },
+				{ type = "look", at = Vector3(15, 0, 6) },
+				{ type = "walk", to = Vector3(2, 0, 6) }] })
 		else:
-			c.send({ type = "walk", to = Vector3(7, 0, 11) })
-			c.send({ type = "look", at = Vector3(9, 3.2, 4) })
-			c.send({ type = "walk", to = Vector3(15, 0, 4) })
+			c.send({ type = "orders", steps = [
+				{ type = "walk", to = Vector3(7, 0, 11) },
+				{ type = "look", at = Vector3(9, 3.2, 4) },
+				{ type = "walk", to = Vector3(15, 0, 4) }] })

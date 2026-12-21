@@ -16,7 +16,11 @@ var pieces: Array[Piece] = []
 var characters: Array[Dictionary] = []
 var focus := 0
 var space: PhysicsDirectSpaceState3D
+var draft := {}
 var preview: Variant = null
+var ghosts: Array[Dictionary] = []
+var show_collision := false
+var nav_polys: Array[PackedVector3Array] = []
 
 
 static func project(p: Vector3) -> Vector2:
@@ -52,8 +56,74 @@ func _draw() -> void:
 	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
 	_draw_darkness(f, outline)
 	_draw_plans(f)
+	_draw_draft()
 	_draw_looks(f)
 	_draw_cone(f, outline)
+	if show_collision:
+		_draw_collision(limit)
+	for g in ghosts:
+		_draw_ghost(g)
+	_draw_tags(f)
+
+
+## Running totals of the movement queue, then the draft, at each walk's end and look's point.
+func _draw_tags(ch: Dictionary) -> void:
+	var total := 0.0
+	for step in ch.get("steps", []):
+		if step.track != "move":
+			continue
+		total += step.seconds
+		if step.at != null:
+			Durations.draw_tag(self, project(step.at), total)
+	for tag in draft.get("tags", []):
+		total += tag[1]
+		Durations.draw_tag(self, project(tag[0]), total, true)
+
+
+## A character the followed one can't see (dev "show everyone"): an outline and its route.
+func _draw_ghost(ch: Dictionary) -> void:
+	var col: Color = ch.color
+	var feet := project(ch.pos)
+	var head := project(ch.pos + Vector3(0, 1.7, 0))
+	draw_arc(feet, 0.3 * SCALE, 0, TAU, 20, Color(col, 0.7), 1.5)
+	draw_dashed_line(feet, head, Color(col, 0.7), 2.0, 4.0)
+	draw_arc(head, 0.16 * SCALE, 0, TAU, 12, Color(col, 0.7), 1.5)
+	var dir := Vector2.from_angle(ch.facing)
+	draw_line(feet, project(ch.pos + Vector3(dir.x, 0, dir.y) * 0.8), Color(col, 0.7), 2.0)
+	draw_string(ThemeDB.fallback_font, head + Vector2(-50, -12), "%s (unseen)" % ch.name, HORIZONTAL_ALIGNMENT_CENTER, 100, 12, Color(col, 0.8))
+	for plan: PackedVector3Array in ch.get("plans", []):
+		var line := PackedVector2Array([feet])
+		for p in plan:
+			line.append(project(p))
+		for i in range(1, line.size()):
+			draw_dashed_line(line[i - 1], line[i], Color(col, 0.5), 1.5, 5.0)
+
+
+## Collision boxes (magenta: block movement and sight; cyan: movement only) and the navmesh (white).
+func _draw_collision(limit: float) -> void:
+	for p in pieces:
+		if p.base >= limit:
+			continue
+		var t: Dictionary = WorldBuilder.piece_types()[p.type]
+		var col := Color(1, 0.3, 1, 0.9) if t.blocks_sight else Color(0.3, 1, 1, 0.9)
+		var fp := _footprint(p)
+		var ramp: bool = t.get("shape") == "ramp"
+		var tops := [p.base if ramp else p.top, p.top, p.top, p.base if ramp else p.top]
+		for i in 4:
+			var j := (i + 1) % 4
+			var a := fp[i]
+			var b := fp[j]
+			draw_line(project(Vector3(a.x, p.base, a.y)), project(Vector3(b.x, p.base, b.y)), col, 1.0)
+			draw_line(project(Vector3(a.x, tops[i], a.y)), project(Vector3(b.x, tops[j], b.y)), col, 1.0)
+			draw_line(project(Vector3(a.x, p.base, a.y)), project(Vector3(a.x, tops[i], a.y)), col, 1.0)
+	for poly in nav_polys:
+		if poly[0].y >= limit:
+			continue
+		var line := PackedVector2Array()
+		for v in poly:
+			line.append(project(v))
+		line.append(line[0])
+		draw_polyline(line, Color(1, 1, 1, 0.35), 1.0)
 
 
 func _draw_plans(ch: Dictionary) -> void:
@@ -79,7 +149,22 @@ func _draw_looks(ch: Dictionary) -> void:
 		for plan: PackedVector3Array in ch.get("plans", []):
 			if not plan.is_empty():
 				from = plan[-1]
-		_dashed_look(from, preview, Color(1, 1, 1, 0.3))
+		_dashed_look(draft.get("end", from), preview, Color(1, 1, 1, 0.3))
+
+
+## Steps sketched but not confirmed: faded white routes and looks.
+func _draw_draft() -> void:
+	var col := Color(1, 1, 1, 0.45)
+	for plan: PackedVector3Array in draft.get("plans", []):
+		if plan.size() > 1:
+			var line := PackedVector2Array()
+			for p in plan:
+				line.append(project(p))
+			draw_polyline(line, col, 2.0)
+		if not plan.is_empty():
+			draw_arc(project(plan[-1]), 0.3 * SCALE, 0, TAU, 20, col, 2.0)
+	for pair in draft.get("looks", []):
+		_dashed_look(pair[0], pair[1], Color(1, 0.9, 0.4, 0.4))
 
 
 func _dashed_look(from: Vector3, to: Vector3, col: Color) -> void:

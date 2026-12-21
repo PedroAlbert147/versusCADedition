@@ -168,11 +168,17 @@ Every input, whether a click, a button or a typed command, becomes the same inte
 
 - **Command pattern:** clicks and buttons build orders directly; the terminal is an interpreter that parses text into the same orders. Both inputs can always do the same things.
 - **Click controls:** click a target on the map (door, player, box) or use buttons. Clicking the ground orders a walk to that point (click-to-move).
+  - **Sketch, then confirm:** clicks build a draft of orders shown only on the player's screen. Backspace erases the last step, Esc the whole draft, and Space confirms it, sending it to the server as one batch. Space with an empty draft orders a wait. Only the draft can be erased; confirmed orders are premoves and stay. The decision timer keeps running while sketching.
+  - **Duration tags:** every queued or drafted step shows a tag with the time until that step finishes (a running total, so the last tag shows when the whole queue ends); the colour shows the same time. Palettes avoid red-versus-green and use the blue-yellow axis plus lightness, so they read with red-green colour blindness. Each tag has a themed fill that blends and a border that steps, so each border marks a stage of the theme. Permanent palettes, switchable in the dev panel: Lava to ice (molten lava with a black crust for quick, flowing lava, dark basalt with glowing cracks, frosted stone, glacier ice with white edges for slow) Ink (paper to ink, lightness only), and Green to red (a traffic-light reading, each tag edged in a darker shade of its colour, the green brighter than the red). The scale is set by combat, where tenths of a second decide who hits first, so calm exploring actions read as slow. Placeholder anchors: 0.3, 0.7, 1.5, 3 and 6 s, blended on a log scale.
+  - Left click on the ground: walk there. A spot the character can't reach (a wall top, a crate, outside the map) is refused, and nothing is queued.
+  - Right click on the ground: look there. Right click on a visible character: a menu of what can be done to them (for now look at, walk to; step 6 adds actions).
+  - Clicks land on the surface drawn under the mouse (a ramp, an upper floor), skipping what the cutaway hides.
 - **Looking (as in Door Kickers):** a look order is placed and queued like any other order; the character never follows the cursor in real time.
   - By default a character faces the way it walks.
   - A look sits at a waypoint (the end of the queue, or where the character stands): the character turns there to face the chosen spot, and the next walk keeps facing it (covering a door while crossing a room). The look holds until a later walk without one.
   - The turn is an order on the movement track.
   - Turning takes time (placeholder 360° per second; Agility may change it later).
+  - **Tracking:** looking at a character keeps facing them while they're seen. If they drop out of view, the character keeps turning toward where they were heading, from what was seen, for a short grace (placeholder 1 s), and locks back on if they reappear. That way a third player walking between them doesn't break it. After the grace, the character faces the last seen spot. Static objects (a crate) are a fixed look.
   - The mouse only previews where a look would point. In the terminal: `while looking at …`.
 - **No WASD in the main game:** direct WASD control exists only in interactive cutscenes.
 - **Terminal grammar:** close to plain English, defined as a context-free grammar.
@@ -250,6 +256,10 @@ These topics are not designed yet.
 - [ ] **Hosting:** a player hosts or a dedicated server.
 - [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the clock.
 - [ ] **Tuning:** conditional penalties and the decision timer.
+- [ ] **Drafts and conditionals:** how a sketched draft, and erasing it, works with the terminal's conditionals.
+- [ ] **Duration scale:** the exact anchor times (set by combat timings), more palette themes, and maybe colouring a step by its own time instead of the total.
+- [ ] **NPC brains:** the autopilot brain (wander, glance around; track and approach anyone seen) is a first stand-in for NPC decision making.
+- [ ] **Tracking grace:** its length, whether stats change it, and what counts as losing the target.
 - [ ] **Perception tuning:** sight range and how light limits it, hearing values per sound and material, hearing rolls.
 
 ## Decision log
@@ -260,6 +270,8 @@ Newest first.
 | --- | --- | --- |
 | 2026-12-21 | Clients see only their own plans; others appear only when seen, without their queues; the clock's wait names no one | Built in step 5 |
 | 2026-12-21 | Looking is a queued order, Door Kickers style: a look sits at a waypoint and carries into the next walk; turning takes time | Replaces the mouse setting the facing in real time, which broke the turn-based model; a separate look track was rejected |
+| 2026-12-21 | Orders are sketched as a draft and confirmed with Space (empty: wait); only the draft can be erased | Players can plan a chain and change their minds before committing |
+| 2026-12-21 | Looking at a character tracks them while seen, with a short grace when they drop out of view | A brief block (someone walking between) shouldn't break tracking |
 | 2026-12-21 | Presentation layer: structured events with phases, one-way from simulation to presentation, no leaks of unperceived information | Supports the combat camera, wounds and audio cues planned later |
 | 2026-12-20 | Object and action data in plain text files (JSON) | Godot resources were rejected: slow bulk edits, harder diffs |
 | 2026-12-20 | Objects carry only properties; actions state their requirements | Objects listing their allowed actions was rejected |
