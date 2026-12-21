@@ -11,6 +11,7 @@ const WALK_SPEED := 1.4
 const DECISION_TIME := 3.0
 const BODY_RADIUS := 0.3
 const NAV_CELL := 0.1
+const TURN_SPEED := TAU
 const STEP_INTERVAL := 1.0
 const FOOTSTEP_LOUDNESS := 45.0
 const HEAR_REPEAT := 3.0
@@ -96,7 +97,7 @@ func _tick() -> void:
 				queue.pop_front()
 				if ch.idle():
 					ch.timer = DECISION_TIME
-		ch.update_facing()
+		ch.update_facing(TICK)
 		if ch.pos != before:
 			ch.step_clock += TICK
 			if ch.step_clock >= STEP_INTERVAL:

@@ -1,7 +1,8 @@
 extends Node
 
-## Ana walks upstairs to the window; Bruno walks round to the yard under her window.
-## Click to send the followed character somewhere; the mouse sets where it looks.
+## Ana walks upstairs to the window and looks out; Bruno walks round to the yard, watching her window.
+## Left click: walk there. Right click: at the last waypoint, turn to face that point; the next walk keeps facing it.
+## Tab: follow the other character.
 
 var map := preload("res://maps/test_house.tscn").instantiate()
 var sim := Simulation.new()
@@ -20,13 +21,28 @@ func _ready() -> void:
 		print("[%.1f s] %s at %s, to %s" % [e.t, e.text, e.pos.snapped(Vector3.ONE * 0.1), e.to])
 		if e.to.has(view.world.focus):
 			view.say(e.pos, e.text, sim.characters[e.actor].color))
-	view.ground_clicked.connect(func(p): sim.order(sim.characters[view.world.focus], WalkOrder.new(p)))
-	view.ground_hovered.connect(func(p): sim.characters[view.world.focus].look_point = p)
+	view.ground_clicked.connect(_on_walk)
+	view.look_clicked.connect(_on_look)
 	sim.order(ana, WalkOrder.new(Vector3(9, 3.2, 4)))
 	sim.order(bruno, WalkOrder.new(Vector3(7, 0, 11)))
+	sim.order(ana, LookOrder.new(Vector3(15, 0, 6)))
 	sim.order(ana, WalkOrder.new(Vector3(2, 0, 6)))
-	sim.order(bruno, WalkOrder.new(Vector3(15, 0, 4)))
+	sim.order(bruno, WalkOrder.new(Vector3(15, 0, 4), Vector3(9, 3.2, 4)))
 	sim.running = true
+
+
+## A look sits at the last waypoint: turn there, and the next walk queued keeps facing it.
+func _on_look(p: Vector3) -> void:
+	sim.order(sim.characters[view.world.focus], LookOrder.new(p))
+
+
+func _on_walk(p: Vector3) -> void:
+	var ch := sim.characters[view.world.focus]
+	var last: Order = ch.tracks.move.back() if not ch.tracks.move.is_empty() else null
+	var look: Variant = null
+	if last is LookOrder:
+		look = last.look
+	sim.order(ch, WalkOrder.new(p, look))
 
 
 func _process(_delta: float) -> void:

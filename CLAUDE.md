@@ -17,8 +17,8 @@ Online PvP game in Godot, based on a tabletop RPG Pedro played with friends sinc
 
 - Server-authoritative multiplayer; each client receives only what its character perceives.
 - One clock for the whole match, in small ticks, at 1 in-game second per real second, with no fast-forward. No fixed turns: every order lasts its own duration. Players premove (queue orders ahead) and are asked for an order only when the current one ends. An event that no queued conditional covers interrupts the queue. An empty queue plus a timer means the character waits.
-- Each character runs two tracks side by side: movement and general action; looking is free.
-- The server simulates a continuous 3D world (any height, sight by 3D raycasts, sound muffled by walls and floors); clients draw it as 2D pixel art. Movement is gridless: exact positions, distances for ranges. Controls: click-to-move, terminal, the mouse sets where the character looks. WASD only in interactive cutscenes, a separate system.
+- Each character runs two tracks side by side: movement and general action. Looking is a queued order too (Door Kickers style): a look sits at a waypoint, turns there and carries into the next walk; turning takes time; never real-time mouse following.
+- The server simulates a continuous 3D world (any height, sight by 3D raycasts, sound muffled by walls and floors); clients draw it as 2D pixel art. Movement is gridless: exact positions, distances for ranges. Controls: click-to-move, look orders, terminal; the mouse only previews. WASD only in interactive cutscenes, a separate system.
 - Every input (click, button, terminal command) becomes the same internal order (Command pattern). The terminal parses a plain-English grammar.
 - Conditionals: `when ...: ...; otherwise: ...`, checked top to bottom, with a roll penalty per condition.
 - Objects and actions are described as data (properties, requirements, effects), not code for every pair. Expect many properties per object; keep the property set open-ended.

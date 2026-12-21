@@ -6,7 +6,7 @@ var name: String
 var color: Color
 var pos: Vector3
 var facing := 0.0
-var look_point: Variant = null
+var look_target: Variant = null
 var move_dir := Vector3.ZERO
 var stats := {
 	force = 4, perception = 4, durability = 4, charisma = 4, intellect = 4,
@@ -23,24 +23,35 @@ func idle() -> bool:
 	return tracks.move.is_empty() and tracks.act.is_empty()
 
 
-func update_facing() -> void:
-	if look_point != null:
-		var d: Vector3 = look_point - pos
+## Turns toward the look target, or the walking direction, at a limited speed.
+func update_facing(dt: float) -> void:
+	var want: Variant = null
+	if look_target != null:
+		var d: Vector3 = look_target - pos
 		if Vector2(d.x, d.z).length() > 0.05:
-			facing = atan2(d.z, d.x)
+			want = atan2(d.z, d.x)
 	elif Vector2(move_dir.x, move_dir.z).length() > 0.0001:
-		facing = atan2(move_dir.z, move_dir.x)
+		want = atan2(move_dir.z, move_dir.x)
+	if want != null:
+		var diff := angle_difference(facing, want)
+		facing += clampf(diff, -Simulation.TURN_SPEED * dt, Simulation.TURN_SPEED * dt)
 
 
 func snapshot() -> Dictionary:
 	var plans := []
+	var looks := []
+	var from := pos
 	for o in tracks.move:
 		plans.append(o.plan(self))
+		if o.get("look") != null:
+			looks.append([from, o.look])
+		if o is WalkOrder:
+			from = o.target
 	var queue := []
 	for track in ["move", "act"]:
 		if not tracks[track].is_empty():
 			queue.append("%s: %s" % [track, ", then ".join(tracks[track].map(func(o): return o.describe()))])
 	return {
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
-		plans = plans, queue = " | ".join(queue) if queue else "nothing",
+		plans = plans, looks = looks, queue = " | ".join(queue) if queue else "nothing",
 	}

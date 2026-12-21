@@ -16,6 +16,7 @@ var pieces: Array[Piece] = []
 var characters: Array[Dictionary] = []
 var focus := 0
 var space: PhysicsDirectSpaceState3D
+var preview: Variant = null
 
 
 static func project(p: Vector3) -> Vector2:
@@ -51,6 +52,7 @@ func _draw() -> void:
 	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
 	_draw_darkness(f, outline)
 	_draw_plans(f)
+	_draw_looks(f)
 	_draw_cone(f, outline)
 
 
@@ -65,6 +67,26 @@ func _draw_plans(ch: Dictionary) -> void:
 			draw_polyline(line, col, 2.0)
 		if not plan.is_empty():
 			draw_arc(project(plan[-1]), 0.3 * SCALE, 0, TAU, 20, col, 2.0)
+
+
+## Planned looks as dashed lines from where they start, and the mouse preview from the last waypoint.
+func _draw_looks(ch: Dictionary) -> void:
+	var col := Color(1, 0.9, 0.4, 0.9)
+	for pair in ch.get("looks", []):
+		_dashed_look(pair[0], pair[1], col)
+	if preview != null:
+		var from: Vector3 = ch.pos
+		for plan: PackedVector3Array in ch.get("plans", []):
+			if not plan.is_empty():
+				from = plan[-1]
+		_dashed_look(from, preview, Color(1, 1, 1, 0.3))
+
+
+func _dashed_look(from: Vector3, to: Vector3, col: Color) -> void:
+	var a := project(from)
+	var b := project(Vector3(to.x, from.y, to.z))
+	draw_dashed_line(a, b, col, 1.5, 6.0)
+	draw_circle(b, 4.0, col)
 
 
 func _footprint(p: Piece) -> PackedVector2Array:

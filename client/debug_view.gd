@@ -2,10 +2,11 @@ class_name DebugView
 extends Node2D
 
 ## Tab: follow the next character. Mouse wheel: zoom.
-## Left click: ground_clicked. Mouse move: ground_hovered. Both at the followed character's height.
+## Left click: ground_clicked. Right click: look_clicked.
+## The mouse position is only a preview. All points are at the followed character's height.
 
 signal ground_clicked(point: Vector3)
-signal ground_hovered(point: Vector3)
+signal look_clicked(point: Vector3)
 
 var world := WorldView.new()
 var camera := Camera2D.new()
@@ -41,8 +42,8 @@ func say(pos: Vector3, text: String, color: Color) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
-func ground_point() -> Vector3:
-	var m := get_global_mouse_position() / WorldView.SCALE
+func ground_point(screen: Vector2) -> Vector3:
+	var m := get_canvas_transform().affine_inverse() * screen / WorldView.SCALE
 	var h: float = world.characters[world.focus].pos.y if not world.characters.is_empty() else 0.0
 	return Vector3(m.x, h, m.y + h * WorldView.K)
 
@@ -51,11 +52,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		world.focus = (world.focus + 1) % world.characters.size()
 	elif event is InputEventMouseMotion:
-		ground_hovered.emit(ground_point())
+		world.preview = ground_point(event.position)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				ground_clicked.emit(ground_point())
+				ground_clicked.emit(ground_point(event.position))
+			MOUSE_BUTTON_RIGHT:
+				look_clicked.emit(ground_point(event.position))
 			MOUSE_BUTTON_WHEEL_UP:
 				camera.zoom *= 1.1
 			MOUSE_BUTTON_WHEEL_DOWN:

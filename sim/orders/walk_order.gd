@@ -4,14 +4,18 @@ extends Order
 var target: Vector3
 var path := PackedVector3Array()
 var next := 1
+var look: Variant = null
 
 
-func _init(to: Vector3) -> void:
+## look: a point to face during this walk and after it; null faces the way it walks.
+func _init(to: Vector3, look_at: Variant = null) -> void:
 	target = to
+	look = look_at
 	track = "move"
 
 
 func start(sim: Simulation, ch: SimCharacter) -> void:
+	ch.look_target = look
 	path = sim.find_path(ch.pos, target)
 	if path.size() < 2:
 		sim.say(ch, "%s can't get there" % ch.name)
@@ -20,7 +24,10 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 
 
 func describe() -> String:
-	return "walk to x%.1f y%.1f h%.1f" % [target.x, target.z, target.y]
+	var text := "walk to x%.1f y%.1f h%.1f" % [target.x, target.z, target.y]
+	if look != null:
+		text += " facing x%.1f y%.1f" % [look.x, look.z]
+	return text
 
 
 func plan(ch: SimCharacter) -> PackedVector3Array:

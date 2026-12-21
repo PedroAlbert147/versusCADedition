@@ -151,7 +151,7 @@ Each character runs two tracks side by side, a movement track and a general acti
 
 - **Movement track:** walk, run, jump and similar.
 - **General action track:** attack, block, open, loot, reload, a conditional order and so on. A character can walk and reload at the same time.
-- **Looking:** turning to look in a direction costs no action; it is limited only by time.
+- **Looking:** turning costs no action, only the time it takes to turn. Looking is an order like any other (see Controls).
 - **Decisions:** short actions mean frequent decisions (fights); long ones mean few (a long walk).
 - **Stats:** all nine from the rulebook, 1 to 10: Force, Perception, Durability, Charisma, Intellect, Agility, Luck, Fighting, Aiming. The vertical slice uses Fighting, Force, Durability, Agility and Perception.
 - **Rolls (starting point from the rulebook):**
@@ -167,7 +167,12 @@ Every input, whether a click, a button or a typed command, becomes the same inte
 
 - **Command pattern:** clicks and buttons build orders directly; the terminal is an interpreter that parses text into the same orders. Both inputs can always do the same things.
 - **Click controls:** click a target on the map (door, player, box) or use buttons. Clicking the ground orders a walk to that point (click-to-move).
-- **Looking:** the mouse sets where the character looks; the vision cone follows the cursor while the character walks elsewhere. In the terminal: `while looking at …`.
+- **Looking (as in Door Kickers):** a look order is placed and queued like any other order; the character never follows the cursor in real time.
+  - By default a character faces the way it walks.
+  - A look sits at a waypoint (the end of the queue, or where the character stands): the character turns there to face the chosen spot, and the next walk keeps facing it (covering a door while crossing a room). The look holds until a later walk without one.
+  - The turn is an order on the movement track.
+  - Turning takes time (placeholder 360° per second; Agility may change it later).
+  - The mouse only previews where a look would point. In the terminal: `while looking at …`.
 - **No WASD in the main game:** direct WASD control exists only in interactive cutscenes.
 - **Terminal grammar:** close to plain English, defined as a context-free grammar.
   - Verb + target, with optional modifiers.
@@ -239,7 +244,7 @@ These topics are not designed yet.
 - [ ] **Expertises:** when they apply, with no referee to decide.
 - [ ] **Damage:** wounds, pain and status effects.
 - [ ] **Items:** loot, crafting, carrying limits.
-- [x] **Movement:** gridless, click-to-move and mouse looking (2026-12-20).
+- [x] **Movement:** gridless, click-to-move, look orders (2026-12-20, looking revised 2026-12-21).
 - [ ] **Director:** which events it can fire, and when.
 - [ ] **Hosting:** a player hosts or a dedicated server.
 - [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the clock.
@@ -252,6 +257,7 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-21 | Looking is a queued order, Door Kickers style: a look sits at a waypoint and carries into the next walk; turning takes time | Replaces the mouse setting the facing in real time, which broke the turn-based model; a separate look track was rejected |
 | 2026-12-21 | Presentation layer: structured events with phases, one-way from simulation to presentation, no leaks of unperceived information | Supports the combat camera, wounds and audio cues planned later |
 | 2026-12-20 | Object and action data in plain text files (JSON) | Godot resources were rejected: slow bulk edits, harder diffs |
 | 2026-12-20 | Objects carry only properties; actions state their requirements | Objects listing their allowed actions was rejected |
