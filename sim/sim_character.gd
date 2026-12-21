@@ -55,3 +55,8 @@ func snapshot() -> Dictionary:
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
 		plans = plans, looks = looks, queue = " | ".join(queue) if queue else "nothing",
 	}
+
+
+## What another character may know when it sees this one.
+func public_snapshot() -> Dictionary:
+	return { id = id, name = name, pos = pos, facing = facing, color = color }

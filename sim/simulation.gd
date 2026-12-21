@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 	for ch in waiting_for():
 		ch.timer -= delta
 		if ch.timer <= 0:
-			say(ch, "%s waits (decision timer)" % ch.name)
+			emit_event("wait", ch)
 			order(ch, WaitOrder.new(1.0))
 	if not waiting_for().is_empty():
 		return
@@ -116,10 +116,10 @@ func _update_sight() -> void:
 				now.append(b.id)
 		for id in now:
 			if not a.seen.has(id):
-				tell(a, "%s sees %s" % [a.name, characters[id].name], characters[id].pos)
+				emit_event("sees", a, { target = id, pos = characters[id].pos }, [a.id])
 		for id in a.seen:
 			if not now.has(id):
-				tell(a, "%s loses sight of %s" % [a.name, characters[id].name], characters[id].pos)
+				emit_event("loses_sight", a, { target = id, pos = characters[id].pos }, [a.id])
 		a.seen = now
 
 
@@ -132,21 +132,20 @@ func sound(source: SimCharacter, what: String, loudness: float) -> void:
 		var h := Perception.hearing_level(space, source.pos + Vector3(0, 0.1, 0), loudness, l.pos + Vector3(0, Perception.EYE, 0))
 		if h.level >= Perception.HEARING_THRESHOLD - 2.0 * (l.stats.perception - 4):
 			l.heard[source.id] = time
-			tell(l, "%s hears %s%s" % [l.name, what, " (muffled)" if h.muffled else ""], source.pos)
+			emit_event("hears", l, { sound = what, muffled = h.muffled, pos = source.pos }, [l.id])
 
 
-## An event seen by the actor and everyone who sees the actor.
-func say(ch: SimCharacter, text: String) -> void:
-	var to := [ch.id]
-	for c in characters:
-		if c.seen.has(ch.id):
-			to.append(c.id)
-	event.emit({ t = time, actor = ch.id, text = text, pos = ch.pos, to = to })
-
-
-## An event only one character perceives.
-func tell(ch: SimCharacter, text: String, pos: Vector3) -> void:
-	event.emit({ t = time, actor = ch.id, text = text, pos = pos, to = [ch.id] })
+## A presentation event: structured data that clients turn into text, animation or sound.
+## By default the actor and everyone who sees the actor perceive it; `to` lists who does.
+func emit_event(kind: String, ch: SimCharacter, data := {}, to: Array = []) -> void:
+	if to.is_empty():
+		to = [ch.id]
+		for c in characters:
+			if c.seen.has(ch.id):
+				to.append(c.id)
+	var e := { t = time, kind = kind, actor = ch.id, pos = ch.pos, to = to }
+	e.merge(data, true)
+	event.emit(e)
 
 
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:

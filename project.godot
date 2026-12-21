@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="VersusCadEdition"
-run/main_scene="res://tests/walk_test.tscn"
+run/main_scene="res://tests/net_test.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 

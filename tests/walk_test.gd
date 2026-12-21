@@ -18,9 +18,13 @@ func _ready() -> void:
 	var ana := sim.add_character("Ana", Vector3(3, 0, 4), Color("d9665f"))
 	var bruno := sim.add_character("Bruno", Vector3(7, 0, 6), Color("6f9fd8"))
 	sim.event.connect(func(e):
-		print("[%.1f s] %s at %s, to %s" % [e.t, e.text, e.pos.snapped(Vector3.ONE * 0.1), e.to])
+		var roster := {}
+		for c in sim.characters:
+			roster[c.id] = { name = c.name }
+		var text := EventText.text(e, roster)
+		print("[%.1f s] %s at %s, to %s" % [e.t, text, e.pos.snapped(Vector3.ONE * 0.1), e.to])
 		if e.to.has(view.world.focus):
-			view.say(e.pos, e.text, sim.characters[e.actor].color))
+			view.say(e.pos, text, sim.characters[e.actor].color))
 	view.ground_clicked.connect(_on_walk)
 	view.look_clicked.connect(_on_look)
 	sim.order(ana, WalkOrder.new(Vector3(9, 3.2, 4)))

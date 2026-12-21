@@ -18,9 +18,9 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 	ch.look_target = look
 	path = sim.find_path(ch.pos, target)
 	if path.size() < 2:
-		sim.say(ch, "%s can't get there" % ch.name)
+		sim.emit_event("cant_reach", ch)
 	else:
-		sim.say(ch, "%s walks" % ch.name)
+		sim.emit_event("walk", ch)
 
 
 func describe() -> String:
@@ -45,7 +45,7 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 		var move := minf(budget, ch.pos.distance_to(to))
 		var pos := ch.pos.move_toward(to, move)
 		if sim.blocked(ch, pos):
-			sim.say(ch, "%s is blocked" % ch.name)
+			sim.emit_event("blocked", ch)
 			return true
 		ch.move_dir = pos - ch.pos
 		ch.pos = pos
@@ -55,6 +55,6 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 	if next >= path.size():
 		ch.move_dir = Vector3.ZERO
 		if path.size() >= 2:
-			sim.say(ch, "%s arrives" % ch.name)
+			sim.emit_event("arrive", ch)
 		return true
 	return false

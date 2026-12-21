@@ -100,6 +100,7 @@ The server owns the game state, and each client only receives what its character
 - **Server-authoritative:** clients send orders; the server resolves them and sends back the results.
 - **Per-player visibility:** each client gets only what its character perceives (FOV, hiding, noise). This rules out peer-to-peer lockstep, which sends the full state to every client and makes wallhacks trivial.
 - **No lag compensation needed:** decisions are queued orders, so nothing depends on reaction speed over the network.
+- **What a client receives:** its own character in full (queue, planned route and looks), the characters it sees (position, facing, name only), the events it perceives, and the clock. When the clock waits for someone else, it says "another player", never who.
 - **Open:** whether one player hosts the match or a dedicated server runs it.
 
 *Diagram: All inputs become one order; each client gets only what it perceives (order and visibility pipeline · inputs to clients)*
@@ -257,6 +258,7 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-21 | Clients see only their own plans; others appear only when seen, without their queues; the clock's wait names no one | Built in step 5 |
 | 2026-12-21 | Looking is a queued order, Door Kickers style: a look sits at a waypoint and carries into the next walk; turning takes time | Replaces the mouse setting the facing in real time, which broke the turn-based model; a separate look track was rejected |
 | 2026-12-21 | Presentation layer: structured events with phases, one-way from simulation to presentation, no leaks of unperceived information | Supports the combat camera, wounds and audio cues planned later |
 | 2026-12-20 | Object and action data in plain text files (JSON) | Godot resources were rejected: slow bulk edits, harder diffs |

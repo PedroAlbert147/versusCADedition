@@ -11,6 +11,7 @@ signal look_clicked(point: Vector3)
 var world := WorldView.new()
 var camera := Camera2D.new()
 var hud := Label.new()
+var allow_tab := true
 
 
 func _ready() -> void:
@@ -49,7 +50,7 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
+	if allow_tab and event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		world.focus = (world.focus + 1) % world.characters.size()
 	elif event is InputEventMouseMotion:
 		world.preview = ground_point(event.position)
