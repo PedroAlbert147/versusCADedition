@@ -2,6 +2,8 @@
 
 Written by Claude in the claude.ai chat where Versus was designed, for Claude Code. It carries the history and the reasoning behind `docs/design.md`, so Pedro doesn't have to explain it again. Read it once, then follow "Next steps" at the end.
 
+Updated 2026-12-21 by Claude Code. The sections from "Sources" to "Plan" are the original handoff and are kept as history; some of their decisions were superseded since (the time model is now one shared clock with premoves, not separate clocks or real-time exploration). The current state of every decision is the decision log at the end of `docs/design.md`. "Status" and "Next steps" at the end are current.
+
 ## Sources
 
 - `docs/design.md`: the design doc. From now on it is maintained here, in the repo; the online Claude doc it came from may lag behind.
@@ -64,13 +66,45 @@ Written by Claude in the claude.ai chat where Versus was designed, for Claude Co
 - First milestone: a small vertical slice. Two players, one small map, walk, look, open/close, punch, block, loot, simultaneous resolution over the network, one shared clock. If that loop feels like Versus, the rest is content.
 - Test multiplayer with several game windows on one PC before involving friends.
 
-## Next steps for Claude Code
+## Status (2026-12-21)
 
-1. Guide Pedro through committing `CLAUDE.md`, `docs/`, `addons/` and `project.godot`, one step at a time, with every git step spelled out.
-2. Then start the design discussion that scopes the vertical slice. Settle these one at a time, giving your recommendation and asking for his decision:
-    - Movement: grid or free, and the controls during exploration.
-    - The first map, and how much of the 3D logic (floors, heights) the slice needs.
-    - The data schema for objects and actions.
-    - Timing inside a combat turn: what replaces the rulebook's cost and priority.
-    - Which stats and rolls the slice needs.
-3. Update `docs/design.md` when a meaningful step is taken or Pedro asks, not after every small decision (there will be back and forth). Add a dated row to its decision log each time.
+Built and pushed (latest commit `3c06229`):
+
+1. World from map pieces: 3D collision and a navmesh baked from them (`WorldBuilder`, `Nav`).
+2. Debug view: the 3/4 projection, cutaway of upper floors, darkness outside the vision cone.
+3. Clock and orders: one clock in 0.1 s ticks, two tracks per character, the decision timer, walking with 3D pathfinding, look orders as Door Kickers style waypoints.
+4. Perception: 3D sight by raycasts, sound muffled by walls and floors, per-character events.
+5. Networking: an ENet server that sends each client only what its character perceives; `tests/net_test.tscn` (the main scene) runs the server and two clients split-screen.
+6. Controls pass:
+    - clicks land on the 3D surface under the mouse;
+    - orders are sketched as a draft and confirmed with Space, and unreachable walks are refused at once;
+    - right click on a seen character opens a menu (look at, walk to);
+    - looking at a character tracks them, with a 1 s grace when they drop out of view;
+    - duration tags show running totals in three palettes (Lava to ice, Ink, Green to red);
+    - a dev strip (F1) has collision boxes, unseen characters as ghosts, a timeline of everyone's orders, and autopilot per character through `Brain`, the first stand-in for NPCs. Bruno starts on autopilot.
+
+Docs: `docs/design.md` (the game), the Claude Doc "Versus: technical documentation" linked in `CLAUDE.md` (the code), this file (history and next steps).
+
+Test scenes in `tests/`: `controls_test` (reachability and tracking, 14 checks), `perception_test`, `world_test`, `debug_view_test`, `walk_test` (local, no network), `palette_test` (duration palettes side by side), and `net_test` (the main scene).
+
+Working notes:
+
+- `validate_script` from the Godot plugin can report parse errors on every script, even untouched ones; running the scene is the real check.
+- Mouse input sent to the game uses screenshot coordinates; when the screenshot is smaller than the window, distances in metres shrink with it.
+- If a scene is already running that Claude didn't start, Pedro may be playing it: ask before stopping it.
+- The mailbox to the design chat is paused until Pedro resumes it.
+
+Open questions, listed in `docs/design.md`:
+
+- How drafts, and erasing them, work with the terminal's conditionals.
+- The tracking grace: its length, whether stats change it, what counts as losing the target.
+- Duration anchors (set by combat timings) and more palette themes.
+- How far the autopilot `Brain` should grow into NPC decision making.
+- Perception tuning and conditional penalties.
+
+## Next steps
+
+1. Step 6, built together: actions (open, close, punch, block, loot) as data in `actions.json`, rolls (d20 + modifier), the tiebreak for actions on the same tick, interrupts, conditionals, and the terminal grammar. Events gain action phases. Discuss the design points one or two at a time before building (the action data schema, what interrupts a queue, how drafts meet conditionals).
+2. Then a feature freeze: polish what exists, a UI pass, and a playtest with friends.
+3. Later: the presentation systems (combat camera with shake and zoom, wounds on bodies, near-miss audio cues, parkour feedback), NPCs built on `Brain`, and for release builds: `GameServer.DEV_TOOLS` off and the `MCPRuntime` autoload removed.
+4. Keep `docs/design.md` and the technical doc updated at meaningful steps, with a dated row in the decision log for each decision.
