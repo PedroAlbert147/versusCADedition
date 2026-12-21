@@ -124,6 +124,16 @@ Art arrives late, so every mechanic must be readable without sprites or animatio
 - **Debug view:** characters as placeholder shapes with a facing arrow, the vision cone outline, and floating text over the character for each event (“Ana punches Bruno: blocked”), plus an event log.
 - **Later:** animations, sounds and the player log consume the same events, so adding art changes no game logic.
 
+## Presentation layer
+
+Combat and movement will have rich feedback that changes no rules: an immersive camera that shakes subtly on impact and zooms in and out to make a fight feel personal, wounds appearing on bodies, near-miss audio cues, and lighter versions of the same for climbing and parkour. These systems read the simulation and never write to it.
+
+- **Structured events:** every event is data, not a sentence: actor, target, action type, result, magnitude (damage, how close a miss came), body part, position. The floating text is one rendering of that data among others. The event format is defined with the network messages in step 5.
+- **Phases with times:** actions announce their phases ahead (wind-up, impact at a given time, recovery; for parkour: grab, climb, land). Queued orders make this possible, so the camera can zoom in before a blow lands.
+- **One-way rule:** presentation (camera director, wound drawing, audio cues, floating text, animations) only listens to events and state. Any of it can grow without touching rules or orders.
+- **Lasting visual state:** wounds and similar marks are part of a character's state (body part, severity), not only events, so anyone who meets the character later sees them.
+- **No leaks:** effects use only what the player's character perceives. A blow from someone unseen can shake the camera at impact, never before it, so presentation never reveals a hidden player.
+
 ## Perception
 
 Sight and sound are simulated in 3D; the server sends each client only what its character perceives.
@@ -242,6 +252,7 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-21 | Presentation layer: structured events with phases, one-way from simulation to presentation, no leaks of unperceived information | Supports the combat camera, wounds and audio cues planned later |
 | 2026-12-20 | Object and action data in plain text files (JSON) | Godot resources were rejected: slow bulk edits, harder diffs |
 | 2026-12-20 | Objects carry only properties; actions state their requirements | Objects listing their allowed actions was rejected |
 | 2026-12-20 | All nine rulebook stats kept in the data, 1 to 10, modifier = stat − 4 | The slice uses five of them |
