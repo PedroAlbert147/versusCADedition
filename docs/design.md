@@ -75,9 +75,9 @@ The whole match runs on one clock, and every order takes as long as it actually 
 - **Durations:** each order lasts its own in-game time: a walk takes distance ÷ speed, a punch about 1 s, searching a locker several seconds (placeholders).
 - **Pace:** 1 in-game second per real second, with no fast-forward. Long calm stretches are part of the immersion.
 - **Premoves:** players queue as many orders as they like, up to the whole match.
-- **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer; when it runs out, their character waits.
+- **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer if it runs out, their character waits.
 - **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
-  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands. A queued `when I'm hit` will cover it instead (designed, not built).
+  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands. A queued `if someone hits me` will cover it instead (designed, not built).
   - **The cancelled steps come back as the draft**, ahead of anything already sketched: Space carries on as planned, Backspace trims, Esc drops them. The rules are unchanged (the steps must be confirmed again, and the server re-checks them); if the decision timer runs out, the character waits rather than resumes, so a hit always costs a moment.
   - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
   - **Recovery survives a hit:** a hit clears the queue, but an action that has already landed keeps running to its end, so a fast attack still leaves its user open for the rest of its cost.
@@ -86,7 +86,7 @@ The whole match runs on one clock, and every order takes as long as it actually 
   - **Hit cooldown (anti-stunlock):** after a hit interrupts a character, further hits within 1 s (placeholder) still wound but don't interrupt or stun, so a stream of hits can't keep someone from acting.
   - **Same tick:** attacks landing on the same tick resolve in tiebreak order (d20 plus the attack's stat modifier, then the higher stat, then chance); an attacker hit first is interrupted, so their attack never lands.
 - **Accepted cost:** one slow player makes everyone wait, up to the timer. Separate clocks per group were considered and dropped for one clock.
-- **Open:** the timer length, and action durations.
+- **Open:** the timer length, and action durations. Pedro's idea (2026-12-23, for later): no timer at first; a countdown of 30 s to 1 min starts once the first player, or half of them, has confirmed.
 
 ## Movement
 
@@ -163,11 +163,11 @@ Sight and sound are simulated in 3D; the server sends each client only what its 
 
 ## Actions
 
-Each character runs one queue of orders, one at a time (2026-12-21); when one ends, the next starts on the same tick. The two tracks, movement and general action, came from the tabletop's one move plus one action per turn; with durations, the turn is gone, and two queues complicated drafts, interrupts and conditionals.
+Each character runs one queue of orders, one at a time (2026-12-21) if one ends, the next starts on the same tick. The two tracks, movement and general action, came from the tabletop's one move plus one action per turn; with durations, the turn is gone, and two queues complicated drafts, interrupts and conditionals.
 
 *Diagram (online doc, predates action tracks): Every player picks a move and an action, then all resolve together*
 
-- **Nothing combines except looking:** a look rides inside walks (see Controls). Attacking means stopping, and so does a guard. To chase, walk then punch, or `when Bruno is in reach: punch Bruno; otherwise: walk to Bruno`.
+- **Nothing combines except looking:** a look rides inside walks (see Controls). Attacking means stopping, and so does a guard. To chase, walk then punch, or `if Bruno is in reach: punch Bruno otherwise: walk to Bruno`.
 - **Looking:** turning costs no action, only the time it takes to turn. Looking is an order like any other (see Controls).
 - **Decisions:** short actions mean frequent decisions (fights); long ones mean few (a long walk).
 - **Stats:** all nine from the rulebook, 1 to 10: Force, Perception, Durability, Charisma, Intellect, Agility, Luck, Fighting, Aiming. The vertical slice uses Fighting, Force, Durability, Agility and Perception.
@@ -189,6 +189,12 @@ Every input, whether a click, a button or a typed command, becomes the same inte
 
 - **Command pattern:** clicks and buttons build orders directly; the terminal is an interpreter that parses text into the same orders. Both inputs can always do the same things.
 - **Click controls:** click a target on the map (door, player, box) or use buttons. Clicking the ground orders a walk to that point (click-to-move).
+  - **Nothing is keyboard-only (2026-12-23):** every key has a clickable way to do the same thing. Today Space, Backspace and Esc have no buttons yet (UI pass).
+  - **Conditionals by clicks (2026-12-23):** built inline in the normal draft, not in a separate panel. Picking a trigger opens a branch; the next clicks go into it, indented as in the typed form; adding another `if`, switching to `otherwise` and closing the conditional each have a button. Only if this stays clean and elegant; otherwise the terminal becomes the definitive way to write conditionals.
+    - First draft: one **If…** button on the draft bar (beside Undo, Clear, Confirm) opens a trigger menu grouped by subject (`someone`, each known character, later objects). While a conditional is open, the bar shows **+ If…**, **Otherwise** and **Done** (the period) instead. The right-click menu doesn't offer triggers: it stays about doing things to the target.
+  - **Conditionals in the draft (2026-12-23):** the draft plans as if no trigger fires: steps after a conditional start where `otherwise` ends (reach checks, path previews), like a door order assumed to work. If a branch fires and a later action is out of reach when it comes up, it fails like any failed click order and the queue carries on; walks find their route when they run.
+  - Typed commands show on the map exactly like click drafts (nodes, paths, duration tags). Branches are drawn faded or dashed, starting where the watch starts; their tags count from when the branch can start (after the trigger, and after any stun), written with a "+" (`+1.3 s`). `otherwise` and the steps after it keep normal tags.
+  - The terminal's indented view of the draft shows the same tags, in the same palette colours as the map.
   - **Sketch, then confirm:** clicks build a draft of orders shown only on the player's screen. Backspace erases the last step, Esc the whole draft, and Space confirms it, sending it to the server as one batch. Space with an empty draft orders a wait. Only the draft can be erased; confirmed orders are premoves and stay. The decision timer keeps running while sketching.
   - **Duration tags:** every queued or drafted step shows a tag with the time until that step finishes (a running total, so the last tag shows when the whole queue ends); the colour shows the same time. Palettes avoid red-versus-green and use the blue-yellow axis plus lightness, so they read with red-green colour blindness. Each tag has a themed fill that blends and a border that steps, so each border marks a stage of the theme. Permanent palettes, switchable in the dev panel: Lava to ice (molten lava with a black crust for quick, flowing lava, dark basalt with glowing cracks, frosted stone, glacier ice with white edges for slow) Ink (paper to ink, lightness only), and Green to red (a traffic-light reading, each tag edged in a darker shade of its colour, the green brighter than the red). The scale is set by combat, where tenths of a second decide who hits first, so calm exploring actions read as slow. Placeholder anchors: 0.3, 0.7, 1.5, 3 and 6 s, blended on a log scale.
   - Left click on the ground: walk there. A spot the character can't reach (a wall top, a crate, outside the map) is refused, and nothing is queued.
@@ -204,38 +210,64 @@ Every input, whether a click, a button or a typed command, becomes the same inte
   - **Tracking:** looking at a character keeps facing them while they're seen. If they drop out of view, the character keeps turning toward where they were heading, from what was seen, for a short grace (placeholder 1 s), and locks back on if they reappear. That way a third player walking between them doesn't break it. After the grace, the character faces the last seen spot. Static objects (a crate) are a fixed look.
   - The mouse only previews where a look would point. In the terminal: `while looking at …`.
 - **No WASD in the main game:** direct WASD control exists only in interactive cutscenes.
-- **Terminal grammar:** close to plain English, defined as a context-free grammar.
+- **Terminal grammar:** close to plain English, defined as a context-free grammar. Research and the full proposal: Claude Doc "Versus: designing the command language" (https://claude.ai/artifact/M16gSj6GAfJphMsNoZZ5Xh); decisions below win over it.
+  - A controlled language: one meaning per sentence, never a guess. Verbs come from `actions.json`; each verb's canonical form is the word the event log uses, so anything the log says can be typed back.
   - Verb + target, with optional modifiers.
-  - Chaining with `;` or `then`.
+  - One line; Enter sends (a Shift+Enter newline may come later). Steps chained with `then` (`;` is a short form). The draft shows a watch as an indented block.
   - Iteration only in friendly forms: `each`, `until`.
-  - Conditionals as `when … ; otherwise …` (see Conditionals).
+  - **`until` (2026-12-23):** `<action> until <condition>` is a watch with one branch, "stop": when it fires, the step ends and the queue carries on. One condition, paid as 0.1 s.
+  - **`wait until <condition>`** needs no limit and has no cap (a waiting character isn't idle, so nobody is held up; waiting for Bruno is an ambush); `for <duration>` is optional. Interrupts still stop it.
+  - Conditionals as `if … otherwise …` (see Conditionals).
+  - **Object names (2026-12-23):** fixed by the map and the same for every player, so they can be shared (and lied about, once speech exists). Each kind (crate, door…) draws from one list of 26 handles with unique first letters, assigned scrambled (not in order, so a name doesn't reveal how many there are), with Roman numerals for repeats: the second `crate Neo` is `crate Neo I`, then `Neo II`, `Neo III` (digits are accepted when typing: `crate neo 2` → `crate Neo II`). The name shows above the object once seen, in small monospace capitals (`NEO`). One letter picks the name: `search crate n` → `search crate Neo`. Maps may later give special objects proper names.
+    - The list, after the Matrix's redpills and Zion crew, with invented names in the same style for the letters the films don't fill: Axel, Berg, Cypher, Dozer, Ellster, Flux, Ghost, Hamann, Ion, Jax, Kid, Link, Maggie, Neo, Onyx, Proxy, Quark, Roland, Soren, Tyndall, Umbra, Vector, Wick, Xeno, Yen, Zee.
+  - **Places without a name (2026-12-23):** three ways, all valid. Clicking the ground while typing inserts the point as a chip (`walk to ⌖`). The chip's written form is coordinates (`walk to x12 y4`), which is what a click echoes and history keeps; a readout near the cursor shows the coordinates under it. Relative forms for typing only: `walk 3 m north`, `walk 2 m toward door Kid`, `walk 2 m past door Kid`, `walk 3 m at 2 o'clock` (clock directions relative to facing, from the tabletop); named rooms later.
+  - **Prefixes:** any prefix that matches exactly one thing is accepted (`pu bru` → `punch Bruno`); otherwise the terminal asks. The echo shows the full form.
   - No Linux-style flags and no general pseudocode (variables, free loops).
+  - **Later:** named rooms (an optional area name on map pieces, once real maps exist); speech verbs `say`, `shout`, `whisper` (free text carried as sound and never parsed, once hearing exists; the words are reserved now); saved plans.
 - **Autocomplete:** suggests only verbs and targets valid right now, using the same query as the click menu. Clicking an object while typing inserts its name into the command line.
 - **Learnability goal:** players understand the terminal by their second match. Every click order also appears in the log as the equivalent typed command.
 
 ```
 go to storage room; search each locker
 walk to x12 y4 while looking at door 2
-when attacked: block; otherwise: search locker 3
+if someone attacks me: block otherwise: search locker 3
 ```
 
 ## Conditionals
 
 A conditional is a hedge, and each condition costs time (plus a roll penalty on rolls), so a correct plain command always beats a conditional.
 
-- **Form:** `when <trigger>: <action>`, repeated as needed, always ending with `otherwise: <action>`.
+- **Form (2026-12-23):** `if <trigger>: <actions>`, repeated as needed, always ending with `otherwise: <actions>`. `when` is accepted as an alias of `if`; echoes and the draft always show `if` (everyday English reads "if he shows up, call me" as a watch, and `when` sounded like the trigger was certain).
+- **Delimiting:** `if` and `otherwise` start branches; a branch chains actions with `then` (or `;`); a period ends the conditional, and what follows is the next step in the queue. The draft shows the conditional as an indented block, so the reading can be checked before confirming:
+
+```
+if someone hits me: walk to the door then close it otherwise: search the crate. walk to the stairs
+
+if someone hits me:
+    walk to the door
+    close it
+otherwise:
+    search the crate
+walk to the stairs
+```
 - **Evaluation:** top to bottom; the first true condition runs, and `otherwise` runs if none is true.
-- **A watch (2026-12-21):** when the step comes up, `otherwise` starts, and the triggers are watched while it runs; the watch lasts as long as `otherwise` does. If a trigger fires, `otherwise` stops (dropped, not resumed) and that branch runs instead. A trigger already true when the step starts fires at once, so `when Bruno is in reach: punch Bruno; otherwise: walk to Bruno` also works as a plain check.
+- **A watch (2026-12-21):** when the step comes up, `otherwise` starts, and the triggers are watched while it runs; the watch lasts as long as `otherwise` does. If a trigger fires, `otherwise` stops (dropped, not resumed) and that branch runs instead. A trigger already true when the step starts fires at once, so `if Bruno is in reach: punch Bruno otherwise: walk to Bruno` also works as a plain check.
 - **After a branch:** the queue carries on with the next step. Each conditional fires once; triggers aren't watched while the branch runs. Later steps can still be stopped by an ordinary interrupt.
-- **Branches can be any action:** a move and an attack can share one conditional (there is one queue).
+- **Branches can be any actions, chained with `then`:** a move and an attack can share one conditional (there is one queue).
 - **Cost (2026-12-23):** every branch starts 0.1 s later per condition (placeholder), and a branch that rolls also gets −1 per condition (placeholder). Any branch pays, `otherwise` included: an action controlled by a conditional is always slower, and weaker if it rolls, than a plain command.
-- **Reacting to attacks:** with one condition, `when Ana attacks me: block` has the guard up at 0.3 s: too late for a punch (lands at 0.2 s), in time for a kick (0.4 s). Only a block ordered before the attack (a read) stops a punch, so the punch is the fast jab you have to guess and the kick the strong attack you can see coming. An exact tick match is a tie, and the defender wins (see Block is a window).
+- **Reacting to attacks:** with one condition, `if Ana attacks me: block` has the guard up at 0.3 s: too late for a punch (lands at 0.2 s), in time for a kick (0.4 s). Only a block ordered before the attack (a read) stops a punch, so the punch is the fast jab you have to guess and the kick the strong attack you can see coming. An exact tick match is a tie, and the defender wins (see Block is a window).
 - **Agility:** used to reduce the penalty, never to better than −1; with a base of −1 that needs rethinking (open).
 - **Triggers:** only things the character can perceive (FOV, hiding, noise).
-- **First triggers (2026-12-23):** `I see <someone>` / `I see someone` (a moment; covers the sight interrupt for that person); `<someone> attacks me` (an attack aimed at you starts its wind-up and you can see the attacker); `<someone> is in reach` (a state; fires at once if already true); `I'm hit` (covers the hit interrupt). Hearing, low health, doors and traps come later.
-- **`when I'm hit`:** the queue is kept instead of cleared, and the branch runs when the stun ends, plus 0.1 s per condition. The hit cooldown still applies. Example: `when I'm hit: walk to the door; otherwise: search the crate`.
+- **Events and states (2026-12-23):** events are moments, worded as verbs; states last, worded with `is`/`see`, and every state has a named opposite, so there is no `not` (and no `or`: write several `if` branches). An event fires if it happens during the watch; a state fires if it is true at any tick of the watch, including the first.
+- **First triggers (2026-12-23):**
+  - Events: `I spot Bruno` / `I spot someone` (comes into view; covers the sight interrupt for that person); `Bruno attacks me` (an attack aimed at you starts its wind-up and you can see the attacker); `Bruno hits me` / `someone hits me` (covers the hit interrupt).
+  - States: `I see Bruno` / `Bruno is out of sight` (also covers the sight interrupt for Bruno); `Bruno is in reach` / `Bruno is out of reach`.
+  - Hearing, low health, doors and traps come later.
+- **`someone`** (the only such word; no `anyone`) is decided when the trigger fires; inside that branch `them` (or `him`, `her`) means that character: `if someone attacks me: punch them`.
+- **`and`** joins conditions, at most one event per condition, and each joined part counts as a condition for the cost.
+- **`if someone hits me`:** the queue is kept instead of cleared, and the branch runs when the stun ends, plus 0.1 s per condition. The hit cooldown still applies. Example: `if someone hits me: walk to the door otherwise: search the crate`.
 - **Triggers and interrupts are separate lists:** interrupts are a short fixed set (seeing someone, a hit, later seeing a trap); triggers are a wider vocabulary for conditionals, including states that should never interrupt (someone in reach, low health). Underneath, both read one event stream, so merging them later stays cheap.
-- **Covering:** a trigger covers the interrupt about the same subject: `when I see Bruno` covers seeing Bruno, not a third player; `when I see someone` covers anyone. An interrupt the conditional doesn't mention still interrupts. Triggers with no matching interrupt cover nothing.
+- **Covering:** a trigger covers the interrupt about the same subject: `if I spot Bruno` covers seeing Bruno, not a third player; `if I spot someone` covers anyone. An interrupt the conditional doesn't mention still interrupts. Triggers with no matching interrupt cover nothing.
 - **No hard cap** on the number of conditions: the growing penalty limits long chains.
 
 *Diagram: The first true condition runs; every condition weakens the roll (conditional evaluation · 2 conditions and a fallback)*
@@ -245,8 +277,8 @@ Conditions are checked top to bottom; the first true one runs, and the penalty f
 | Command | Conditions | Cost (placeholder) |
 | --- | --- | --- |
 | `block` | 0 | none |
-| `when attacked: block; otherwise: search locker 3` | 1 | 0.1 s, −1 |
-| `when attacked: block; when enemy flees: chase; otherwise: search locker 3` | 2 | 0.2 s, −2 |
+| `if someone attacks me: block otherwise: search locker 3` | 1 | 0.1 s, −1 |
+| `if someone attacks me: block if Bruno is out of reach: walk to Bruno otherwise: search locker 3` | 2 | 0.2 s, −2 |
 | three conditions | 3 | 0.3 s, −3 |
 
 Worked example with the rulebook’s Versus formula. A kicks B (lands at 0.4 s); both have Fighting 4 (modifier 0), A rolls 13 and B rolls 12, Block has DL +2, defender wins ties.
@@ -302,8 +334,15 @@ Newest first.
 | --- | --- | --- |
 | 2026-12-23 | Conditional cost: 0.1 s per condition on every branch, plus −1 per condition on branches that roll | Replaces the 2026-12-21 rule. A reaction block is up at 0.3 s: it can't stop a punch, only a kick, so punches must be read. A reaction-tick delay (cost twice) and "the attacker wins timing ties" were rejected |
 | 2026-12-23 | An exact tick match between a guard and an impact is a tie; the defender wins | Matches the defender winning roll ties |
-| 2026-12-23 | `when I'm hit` exists and covers the hit interrupt; the queue is kept and the branch runs after the stun | A hit that always clears the queue was the alternative |
-| 2026-12-23 | First triggers: `I see <someone>`, `<someone> attacks me`, `<someone> is in reach`, `I'm hit` | Hearing, low health, doors and traps wait for their systems |
+| 2026-12-23 | `when I'm hit` (now `someone hits me`) exists and covers the hit interrupt; the queue is kept and the branch runs after the stun | A hit that always clears the queue was the alternative |
+| 2026-12-23 | Unnamed places: click chips, coordinates (with a cursor readout) and relative forms (compass, toward/past, clock directions) | A click needs a written form anyway; relative forms keep a pure typist from getting stuck |
+| 2026-12-23 | Object names fixed by the map, shared by all players, from a list of Matrix crew handles (Axel … Zee), one per letter | Names per player in the order seen were rejected (no shared callouts); NATO (predictable), the Soviet spelling alphabet (people's names, clashing letters), hex tags and plain hacker jargon (no personality) were considered |
+| 2026-12-23 | The draft plans as if no trigger fires; branch tags count from the trigger ("+1.3 s"); typed drafts show on the map like clicks; terminal tags are coloured | Requiring a walk after every conditional, to re-anchor the plan, was the alternative |
+| 2026-12-23 | Click players build conditionals inline in the draft; nothing is keyboard-only | A gambit-style panel was the alternative. Pedro: only if it stays clean; otherwise the terminal is the definitive way |
+| 2026-12-23 | Conditionals use `if` (`when` accepted); branches chain with `then`; a period ends the conditional; `;` is optional | One action per branch was the alternative; without a delimiter "then walk to the stairs" after `otherwise` could belong to the branch or to the queue |
+| 2026-12-23 | Terminal: one line; `until` as a one-branch stop watch; `wait until` uncapped; unique prefixes accepted; rooms, speech verbs and saved plans later | From the command-language research doc |
+| 2026-12-23 | Triggers split into events (`I spot`, `attacks me`, `hits me`) and states with opposites (`I see`, `is in reach`); `someone` only, bound when it fires; `and` counts each part | People confuse events and states (Huang & Cakmak 2015); `I see <someone>` as a moment was decided earlier the same day and replaced |
+| 2026-12-23 | First triggers: `I see <someone>`, `<someone> attacks me`, `<someone> is in reach`, `I'm hit` | Hearing, low health, doors and traps wait for their systems; wording replaced the same day (row above) |
 | 2026-12-21 | One queue per character; nothing combines except looking | The two tracks came from one move plus one action per turn; with durations they only complicated drafts, interrupts and conditionals. Pairing actions with `while` was considered and rejected |
 | 2026-12-21 | Conditional cost: −1 per condition on rolls, 0.1 s per condition on branches that don't roll, `otherwise` included | A conditional on a walk would otherwise be free, and everyone would wrap every walk in one |
 | 2026-12-21 | Interrupts and triggers are separate lists; a trigger covers the interrupt about the same subject | Triggers want states that should never interrupt (in reach, low health); one shared list was considered |
