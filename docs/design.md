@@ -77,7 +77,7 @@ The whole match runs on one clock, and every order takes as long as it actually 
 - **Premoves:** players queue as many orders as they like, up to the whole match.
 - **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer; when it runs out, their character waits.
 - **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
-  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands.
+  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands. A queued `when I'm hit` will cover it instead (designed, not built).
   - **The cancelled steps come back as the draft**, ahead of anything already sketched: Space carries on as planned, Backspace trims, Esc drops them. The rules are unchanged (the steps must be confirmed again, and the server re-checks them); if the decision timer runs out, the character waits rather than resumes, so a hit always costs a moment.
   - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
   - **Recovery survives a hit:** a hit clears the queue, but an action that has already landed keeps running to its end, so a fast attack still leaves its user open for the rest of its cost.
@@ -176,7 +176,7 @@ Each character runs one queue of orders, one at a time (2026-12-21); when one en
   - Versus: each side rolls d20 + stat modifier + DL; the defender wins ties.
   - Stat modifier = stat − 4.
 - **Timing from the tabletop rules:** an action's cost is its whole duration and its priority is how soon it lands (5 priority = 1 cost). 1 cost = 1 s, so 1 priority = 0.2 s: a punch (priority 1) lands at 0.2 s and ends at 1 s; a kick (priority 2) lands at 0.4 s; a door moves at 0.4 s. Placeholders, in `data/actions.json`.
-- **Block is a window:** the guard is up from when it lands (0.2 s) until it ends (1 s). An attack whose impact falls inside the window, from an attacker the defender sees, becomes a Versus roll (block DL +2; the defender wins ties). A block raised too early or too late misses, so reading the timing is the skill. Impacts resolve after everything else that lands on the same tick, so a guard going up on the impact tick counts.
+- **Block is a window:** the guard is up from when it lands (0.2 s) until it ends (1 s). An attack whose impact falls inside the window, from an attacker the defender sees, becomes a Versus roll (block DL +2; the defender wins ties). A block raised too early or too late misses, so reading the timing is the skill. Impacts resolve after everything else that lands on the same tick, so a guard going up on the impact tick counts: an exact tick match is a tie, and the defender wins.
 - **Uncontested attacks** follow the rulebook's rule of one: only a natural 1 misses. A hit wounds a random body part (d6: legs, arms, torso, head) by the attack's damage. Pain, effects of wounds and death come later.
 - **Ordering an attack:** it can be ordered, and its wind-up started, with the target up to 0.5 m (placeholder) beyond reach plus leeway; it only has to be within reach plus leeway at impact.
 - **Melee is target-locked:** an attack picks its target when it starts; no hitboxes or animation sync. At impact it lands if the target is still within reach plus a leeway (placeholder 0.5 m), so short attacks can't be escaped by walking away (a block or another defence must answer them), while a slow attack with a long wind-up can be.
@@ -221,16 +221,19 @@ when attacked: block; otherwise: search locker 3
 
 ## Conditionals
 
-A conditional is a hedge, and each condition costs a roll penalty, so a correct plain command always beats a conditional.
+A conditional is a hedge, and each condition costs time (plus a roll penalty on rolls), so a correct plain command always beats a conditional.
 
 - **Form:** `when <trigger>: <action>`, repeated as needed, always ending with `otherwise: <action>`.
 - **Evaluation:** top to bottom; the first true condition runs, and `otherwise` runs if none is true.
 - **A watch (2026-12-21):** when the step comes up, `otherwise` starts, and the triggers are watched while it runs; the watch lasts as long as `otherwise` does. If a trigger fires, `otherwise` stops (dropped, not resumed) and that branch runs instead. A trigger already true when the step starts fires at once, so `when Bruno is in reach: punch Bruno; otherwise: walk to Bruno` also works as a plain check.
 - **After a branch:** the queue carries on with the next step. Each conditional fires once; triggers aren't watched while the branch runs. Later steps can still be stopped by an ordinary interrupt.
 - **Branches can be any action:** a move and an attack can share one conditional (there is one queue).
-- **Cost:** a branch that rolls gets −1 per condition (placeholder); a branch that doesn't roll (walk, open, wait) starts 0.1 s later per condition (placeholder). Any branch pays, `otherwise` included: an action controlled by a conditional is always slower or weaker than a plain command.
+- **Cost (2026-12-23):** every branch starts 0.1 s later per condition (placeholder), and a branch that rolls also gets −1 per condition (placeholder). Any branch pays, `otherwise` included: an action controlled by a conditional is always slower, and weaker if it rolls, than a plain command.
+- **Reacting to attacks:** with one condition, `when Ana attacks me: block` has the guard up at 0.3 s: too late for a punch (lands at 0.2 s), in time for a kick (0.4 s). Only a block ordered before the attack (a read) stops a punch, so the punch is the fast jab you have to guess and the kick the strong attack you can see coming. An exact tick match is a tie, and the defender wins (see Block is a window).
 - **Agility:** used to reduce the penalty, never to better than −1; with a base of −1 that needs rethinking (open).
 - **Triggers:** only things the character can perceive (FOV, hiding, noise).
+- **First triggers (2026-12-23):** `I see <someone>` / `I see someone` (a moment; covers the sight interrupt for that person); `<someone> attacks me` (an attack aimed at you starts its wind-up and you can see the attacker); `<someone> is in reach` (a state; fires at once if already true); `I'm hit` (covers the hit interrupt). Hearing, low health, doors and traps come later.
+- **`when I'm hit`:** the queue is kept instead of cleared, and the branch runs when the stun ends, plus 0.1 s per condition. The hit cooldown still applies. Example: `when I'm hit: walk to the door; otherwise: search the crate`.
 - **Triggers and interrupts are separate lists:** interrupts are a short fixed set (seeing someone, a hit, later seeing a trap); triggers are a wider vocabulary for conditionals, including states that should never interrupt (someone in reach, low health). Underneath, both read one event stream, so merging them later stays cheap.
 - **Covering:** a trigger covers the interrupt about the same subject: `when I see Bruno` covers seeing Bruno, not a third player; `when I see someone` covers anyone. An interrupt the conditional doesn't mention still interrupts. Triggers with no matching interrupt cover nothing.
 - **No hard cap** on the number of conditions: the growing penalty limits long chains.
@@ -239,18 +242,19 @@ A conditional is a hedge, and each condition costs a roll penalty, so a correct 
 
 Conditions are checked top to bottom; the first true one runs, and the penalty from every condition applies to whatever branch runs.
 
-| Command | Conditions | Penalty (placeholder) |
+| Command | Conditions | Cost (placeholder) |
 | --- | --- | --- |
 | `block` | 0 | none |
-| `when attacked: block; otherwise: search locker 3` | 1 | −1 |
-| `when attacked: block; when enemy flees: chase; otherwise: search locker 3` | 2 | −2 |
-| three conditions | 3 | −3 |
+| `when attacked: block; otherwise: search locker 3` | 1 | 0.1 s, −1 |
+| `when attacked: block; when enemy flees: chase; otherwise: search locker 3` | 2 | 0.2 s, −2 |
+| three conditions | 3 | 0.3 s, −3 |
 
-Worked example with the rulebook’s Versus formula. A punches B; both have Fighting 4 (modifier 0), A rolls 13 and B rolls 12, Block has DL +2, defender wins ties.
+Worked example with the rulebook’s Versus formula. A kicks B (lands at 0.4 s); both have Fighting 4 (modifier 0), A rolls 13 and B rolls 12, Block has DL +2, defender wins ties.
 
 - B wrote `block`: A gets 13, B gets 12 + 2 = 14. **Blocked.**
-- B wrote one conditional: B gets 12 + 2 − 1 = 13. **Blocked on the tie.**
-- B wrote two conditions: B gets 12 + 2 − 2 = 12. **The punch lands.**
+- B wrote one conditional: the guard is up at 0.3 s; B gets 12 + 2 − 1 = 13. **Blocked on the tie.**
+- B wrote two conditions: the guard is up at 0.4 s, on the impact tick, which counts; B gets 12 + 2 − 2 = 12. **The kick lands.**
+- Had A punched (lands at 0.2 s), neither conditional would be in time.
 
 **Under consideration:** a “prepared” bonus for plain commands instead of a penalty for conditionals. The gap is the same, but it feels like a reward. Penalty values get tuned in playtests.
 
@@ -296,6 +300,10 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-23 | Conditional cost: 0.1 s per condition on every branch, plus −1 per condition on branches that roll | Replaces the 2026-12-21 rule. A reaction block is up at 0.3 s: it can't stop a punch, only a kick, so punches must be read. A reaction-tick delay (cost twice) and "the attacker wins timing ties" were rejected |
+| 2026-12-23 | An exact tick match between a guard and an impact is a tie; the defender wins | Matches the defender winning roll ties |
+| 2026-12-23 | `when I'm hit` exists and covers the hit interrupt; the queue is kept and the branch runs after the stun | A hit that always clears the queue was the alternative |
+| 2026-12-23 | First triggers: `I see <someone>`, `<someone> attacks me`, `<someone> is in reach`, `I'm hit` | Hearing, low health, doors and traps wait for their systems |
 | 2026-12-21 | One queue per character; nothing combines except looking | The two tracks came from one move plus one action per turn; with durations they only complicated drafts, interrupts and conditionals. Pairing actions with `while` was considered and rejected |
 | 2026-12-21 | Conditional cost: −1 per condition on rolls, 0.1 s per condition on branches that don't roll, `otherwise` included | A conditional on a walk would otherwise be free, and everyone would wrap every walk in one |
 | 2026-12-21 | Interrupts and triggers are separate lists; a trigger covers the interrupt about the same subject | Triggers want states that should never interrupt (in reach, low health); one shared list was considered |

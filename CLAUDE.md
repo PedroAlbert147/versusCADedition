@@ -20,7 +20,7 @@ Online PvP game in Godot, based on a tabletop RPG Pedro played with friends sinc
 - Each character runs one queue, one order at a time; nothing combines except looking. Looking is a queued order too (Door Kickers style): a look sits at a waypoint, turns there and carries into the next walk; turning takes time; never real-time mouse following.
 - The server simulates a continuous 3D world (any height, sight by 3D raycasts, sound muffled by walls and floors); clients draw it as 2D pixel art. Movement is gridless: exact positions, distances for ranges. Controls: click-to-move, look orders, terminal; the mouse only previews. WASD only in interactive cutscenes, a separate system.
 - Every input (click, button, terminal command) becomes the same internal order (Command pattern). The terminal parses a plain-English grammar.
-- Conditionals: `when ...: ...; otherwise: ...`, a watch: `otherwise` runs while the triggers are watched; each condition costs −1 on rolls or 0.1 s on other branches.
+- Conditionals: `when ...: ...; otherwise: ...`, a watch: `otherwise` runs while the triggers are watched; each condition costs 0.1 s, plus −1 on branches that roll.
 - Objects and actions are described as data (properties, requirements, effects), not code for every pair. Expect many properties per object; keep the property set open-ended.
 - Maps are built from pieces (footprint, base and top height, properties, sprite); an editor script generates the 3D collision and navmesh. Terrain is mostly flat; maps are mostly indoors.
 - Maps will be big and dense: design for spatial chunks and optimization from the start.
