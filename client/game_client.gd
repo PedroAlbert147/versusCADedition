@@ -97,6 +97,7 @@ func _on_button(what: String) -> void:
 		"undo": draft.undo()
 		"clear": draft.clear()
 		"confirm": _confirm()
+		"stop": send({ type = "stop_waiting" })
 
 
 func _has_event() -> bool:
@@ -367,7 +368,7 @@ func _update_view(delta: float) -> void:
 	var dv := _draft_view()
 	view.world.draft = dv
 	_update_dev(seen, dv.get("steps", []))
-	view.outline.update(state.me.orders, draft, roster)
+	view.outline.update(state.me.orders, draft, roster, state.me.endless)
 	var hurt := []
 	for part in state.me.wounds:
 		hurt.append("%s %d" % [part, state.me.wounds[part]])

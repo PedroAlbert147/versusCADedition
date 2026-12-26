@@ -37,7 +37,7 @@ func _ready() -> void:
 	var row := HFlowContainer.new()
 	box.add_child(row)
 	for b in [["if", "If..."], ["and", "And..."], ["otherwise", "Otherwise"], ["done", "Done"],
-			["undo", "Undo"], ["clear", "Clear"], ["confirm", "Confirm"]]:
+			["undo", "Undo"], ["clear", "Clear"], ["confirm", "Confirm"], ["stop", "Stop waiting"]]:
 		var button := Button.new()
 		button.text = b[1]
 		button.focus_mode = Control.FOCUS_NONE
@@ -47,7 +47,8 @@ func _ready() -> void:
 		buttons[b[0]] = button
 
 
-func update(confirmed: Array, draft: Draft, roster: Dictionary) -> void:
+## `endless`: the character is in a wait with no limit, which can be called off.
+func update(confirmed: Array, draft: Draft, roster: Dictionary, endless := false) -> void:
 	var lines := []
 	if not confirmed.is_empty():
 		lines.append(_dim("Queue"))
@@ -67,6 +68,7 @@ func update(confirmed: Array, draft: Draft, roster: Dictionary) -> void:
 	buttons.otherwise.visible = draft.in_branch()
 	buttons.done.visible = writing
 	buttons.confirm.visible = not writing
+	buttons.stop.visible = endless
 	buttons.undo.disabled = draft.steps.is_empty()
 	buttons.clear.disabled = draft.steps.is_empty()
 

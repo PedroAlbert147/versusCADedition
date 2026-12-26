@@ -112,6 +112,24 @@ func _ready() -> void:
 		client.send({ type = "orders", steps = [step] })
 	await _wait()
 	_check("The server refuses malformed conditionals", ana.queue.is_empty())
+
+	d.clear()
+	d.add_if(_c("attacks", 1))
+	d.done()
+	client._draft_walk(Vector3(3, 0, 6))
+	client._confirm()
+	await _wait()
+	server.sim._tick()
+	server.sim._tick()
+	await _wait()
+	_check("Stop waiting shows in a wait with no limit", client.view.outline.buttons.stop.visible)
+	client._on_button("stop")
+	await _wait()
+	_check("...ends it and its watch, and the queue carries on", not ana.watching() and ana.queue.size() == 1
+		and ana.queue[0] is WalkOrder and not client.view.outline.buttons.stop.visible)
+	client._on_button("stop")
+	await _wait()
+	_check("...and touches no other order", ana.queue.size() == 1)
 	print("Draft test: %d/%d passed" % [total - failed, total])
 
 

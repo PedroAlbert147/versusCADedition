@@ -99,6 +99,8 @@ func _handle(from: int, msg: Dictionary) -> void:
 		"wait":
 			if ch.idle():
 				sim.order(ch, WaitOrder.new(1.0))
+		"stop_waiting":
+			ch.stop_waiting(sim)
 		"orders":
 			var steps = msg.get("steps")
 			if not steps is Array:

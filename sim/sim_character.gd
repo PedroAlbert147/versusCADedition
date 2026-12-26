@@ -104,6 +104,21 @@ func watching() -> bool:
 	return watch != null and queue.any(func(o): return watch.running.has(o))
 
 
+## Running a wait with no limit, the one confirmed order a player may call off.
+func waiting_endlessly() -> bool:
+	return not queue.is_empty() and queue[0] is WaitOrder and is_inf(queue[0].left)
+
+
+## Ends that wait, and the watch if it was its last step; the queue carries on.
+func stop_waiting(sim: Simulation) -> void:
+	if not waiting_endlessly():
+		return
+	queue[0].cancelled = true
+	queue[0].done = true
+	queue.pop_front()
+	timer = sim.decision_time
+
+
 ## The queue as if no trigger fires: conditionals not started yet replaced by their `otherwise`.
 func planned() -> Array:
 	var out := []
@@ -294,7 +309,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 	if stunned():
 		said.push_front("stunned %.1f s" % stun_left)
 	return {
-		orders = pending(sim, queue, true), hands = hands.duplicate(), pockets = pockets.duplicate(true),
+		orders = pending(sim, queue, true), endless = waiting_endlessly(), hands = hands.duplicate(), pockets = pockets.duplicate(true),
 		weight = Items.weight(carried()), weight_limit = weight_limit(),
 		tracking = track_id, steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,

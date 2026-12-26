@@ -194,7 +194,7 @@ Every input, whether a click, a button or a typed command, becomes the same inte
   - **Nothing is keyboard-only (2026-12-23):** every key has a clickable way to do the same thing. Space, Backspace and Esc have buttons under the draft.
   - **Conditionals by clicks (2026-12-23):** built inline in the normal draft, not in a separate panel. Picking a trigger opens a branch; the next clicks go into it, indented as in the typed form; adding another `if`, switching to `otherwise` and closing the conditional each have a button. Only if this stays clean and elegant; otherwise the terminal becomes the definitive way to write conditionals.
     - First draft: one **If…** button on the draft bar (beside Undo, Clear, Confirm) opens a trigger menu grouped by subject (`someone`, each known character, later objects). While a conditional is open, the bar shows **+ If…**, **Otherwise** and **Done** (the period) instead. The right-click menu doesn't offer triggers: it stays about doing things to the target.
-    - **Built (2026-12-26):** the draft and the confirmed queue show as an indented block, with the buttons under it (also **And...**). While a conditional is open, Space closes it and a second Space sends the draft; clicking an `if` or `otherwise` moves the cursor there; Backspace peels off one piece at a time, reopening a closed conditional. Done without an `otherwise` makes it `wait`: the character holds until a trigger fires or something interrupts.
+    - **Built (2026-12-26):** the draft and the confirmed queue show as an indented block, with the buttons under it (also **And...**). While a conditional is open, Space closes it and a second Space sends the draft; clicking an `if` or `otherwise` moves the cursor there; Backspace peels off one piece at a time, reopening a closed conditional. Done without an `otherwise` makes it `wait`: the character holds until a trigger fires, something interrupts, or the player presses **Stop waiting**. That button shows only during a wait with no limit; the queue then carries on, and every other confirmed order stays locked in.
     - **People in the block are clickable (2026-12-26):** in an open conditional, `someone`, `them` and names open the same menu as clicking that character on the map, adding to that branch. `someone` and `them` have a colour of their own (violet on a dark tag), used for nothing else; names use their character's colour.
     - **Branches aren't checked for reach or sight (2026-12-26):** nobody knows where the character will be, so any action is allowed and fails when it runs if it can't be done. Walks are refused only if no route exists even with every door open. `otherwise` is checked like the rest of the draft.
   - **Conditionals in the draft (2026-12-23):** the draft plans as if no trigger fires: steps after a conditional start where `otherwise` ends (reach checks, path previews), like a door order assumed to work. If a branch fires and a later action is out of reach when it comes up, it fails like any failed click order and the queue carries on; walks find their route when they run.
@@ -337,7 +337,7 @@ These topics are not designed yet.
 - [ ] **Tuning:** conditional penalties and delays, how Agility changes them, and the decision timer.
 - [ ] **Running and interrupts (Pedro's idea):** walking past a trap you see interrupts you; running doesn't allow that interrupt, so you fall in. Probably not every interrupt: a hit should still stop a runner. Needs traps and running first.
 - [x] **Drafts and conditionals:** an indented block, erased piece by piece (2026-12-26).
-- [ ] **Stuck waits:** a confirmed `wait` with no limit ends only by a trigger or an interrupt; there is no way to call it off.
+- [x] **Stuck waits:** a **Stop waiting** button ends a wait with no limit (2026-12-26).
 - [ ] **Duration scale:** the exact anchor times (set by combat timings), more palette themes, and maybe colouring a step by its own time instead of the total.
 - [ ] **NPC brains:** the autopilot brain (wander, glance around; track and approach anyone seen) is a first stand-in for NPC decision making.
 - [ ] **Tracking grace:** its length, whether stats change it, and what counts as losing the target.
@@ -349,6 +349,7 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-26 | A **Stop waiting** button ends a wait with no limit | The only confirmed order a player can call off; leaving them stuck as the price of a bad plan was rejected |
 | 2026-12-26 | `them` is ordered by clicking the coloured word in the draft | Clicking your own character was rejected as inelegant; a ghost on the map suggests a position nobody knows; buttons crowd the bar as actions grow |
 | 2026-12-26 | Done without an `otherwise` means `wait`; branches aren't checked for reach | Requiring an `otherwise`, and checking from where the conditional starts, were the alternatives |
 | 2026-12-26 | Three melee reach classes: unarmed 0.8 m, short 1.0 m, long 1.2 m | One fixed distance (weapons lose identity) and a reach per attack (too much to balance now) were the alternatives |
