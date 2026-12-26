@@ -8,9 +8,9 @@
 	"swap": { "label": "Swap items with", "on": "object", "does": "swap", "priority": 10, "cost": 2, "reach": 1.0,
 		"requires": { "lootable": true } },
 	"punch": { "label": "Punch", "on": "character", "kind": "attack", "type": "melee", "priority": 1, "cost": 1,
-		"reach": 0.8, "leeway": 0.5, "roll": { "stat": "fighting", "dl": 0 }, "damage": 1 },
+		"reach": "unarmed", "roll": { "stat": "fighting", "dl": 0 }, "damage": 1 },
 	"kick": { "label": "Kick", "on": "character", "kind": "attack", "type": "melee", "priority": 2, "cost": 1,
-		"reach": 1.0, "leeway": 0.5, "roll": { "stat": "fighting", "dl": 0 }, "damage": 2 },
+		"reach": "unarmed", "roll": { "stat": "fighting", "dl": 0 }, "damage": 2 },
 	"block": { "label": "Block", "on": "self", "kind": "defence", "stops": ["melee"], "priority": 1, "cost": 1,
 		"roll": { "stat": "fighting", "dl": 2 } }
 }

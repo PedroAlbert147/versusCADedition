@@ -17,6 +17,7 @@ static func text(e: Dictionary, roster: Dictionary) -> String:
 			if e.why == "sight":
 				return "%s stops: sees %s" % [who, name_of(e.target, roster)]
 			return "%s is interrupted (%s)" % [who, e.why]
+		"triggered": return "%s reacts: if %s" % [who, e.trigger]
 		"acts": return "%s: %s %s" % [who, e.action, e.object] if e.object else "%s: %s" % [who, e.action]
 		"attack":
 			var whom := name_of(e.target, roster)

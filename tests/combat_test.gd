@@ -184,7 +184,7 @@ func _ready() -> void:
 			waited += 1
 		stunned = [bruno.stunned() == false, waited, ana.idle()]
 		break
-	out.append(["A hit stuns until the attacker's recovery ends", stunned.size() == 3 and stunned[1] == 8])
+	out.append(["A hit stuns until the attacker's recovery ends", stunned.size() == 3 and stunned[1] == 9])
 	_run(sim, 10)
 	var freed := []
 	for i in 40:
@@ -204,6 +204,22 @@ func _ready() -> void:
 	out.append(["A block that holds frees the defender at once", freed == [true, false]])
 	out.append(["...and lands if the target is in reach at impact", not landed.is_empty() and landed[-1].result != "out of reach"])
 	_run(sim, 8)
+
+	_reset(ana, bruno)
+	bruno.pos = Vector3(3, 0, 6)
+	for i in 3:
+		sim.order(ana, ActionOrder.new("block"))
+	var chained := _until_idle(sim, ana)
+	out.append(["Three 1 s actions in a row take 3 s (%.1f)" % (chained * 0.1), chained == 30])
+	for i in 5:
+		sim.order(ana, WaitOrder.new(0.1))
+	chained = _until_idle(sim, ana)
+	out.append(["Five 0.1 s waits take 0.5 s (%.1f)" % (chained * 0.1), chained == 5])
+	for x in [3.5, 4.0, 4.5, 5.0]:
+		sim.order(ana, WalkOrder.new(Vector3(x, 0, 4)))
+	sim.order(ana, ActionOrder.new("block"))
+	chained = _until_idle(sim, ana)
+	out.append(["Four 0.5 m walks and a block take 2.43 s, to the next tick (%.1f)" % (chained * 0.1), chained == 25])
 
 	var failed := 0
 	for c in out:
@@ -230,6 +246,14 @@ func _sight(sim: Simulation, ana: SimCharacter, bruno: SimCharacter, events: Arr
 	bruno.pos = Vector3(4.5, 0, 4)
 	_run(sim, 1)
 	return events.any(func(e): return e.kind == "interrupted" and e.actor == ana.id and e.why == "sight")
+
+
+func _until_idle(sim: Simulation, ch: SimCharacter) -> int:
+	var ticks := 0
+	while not ch.idle() and ticks < 100:
+		_run(sim, 1)
+		ticks += 1
+	return ticks
 
 
 func _reset(ana: SimCharacter, bruno: SimCharacter) -> void:

@@ -77,7 +77,7 @@ The whole match runs on one clock, and every order takes as long as it actually 
 - **Premoves:** players queue as many orders as they like, up to the whole match.
 - **Waiting:** a player is asked for an order only when their current one ends or is interrupted. The clock waits only while someone has no order to run. That player has a timer if it runs out, their character waits.
 - **Interrupts:** an event that no queued order covers stops the queues of the players involved, and they decide again: perceiving an unexpected player, damage from an unseen source, a trap. An event that a queued conditional covers runs that branch and does not interrupt.
-  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands. A queued `if someone hits me` will cover it instead (designed, not built).
+  - **Built so far: a hit.** It cancels the target's whole queue, including the action in progress (the rulebook's "getting hit cancels your action"). An attack cancelled this way never lands. An `if someone hits me` being watched covers it instead (built).
   - **The cancelled steps come back as the draft**, ahead of anything already sketched: Space carries on as planned, Backspace trims, Esc drops them. The rules are unchanged (the steps must be confirmed again, and the server re-checks them); if the decision timer runs out, the character waits rather than resumes, so a hit always costs a moment.
   - **Sight is a player setting:** "Stop when I see someone" (on by default; a temporary button until the UI pass). On: seeing a character not seen in the last 3 s (placeholder) interrupts the queue, if there is one, and hands it back as a draft, like a hit. Off: seeing someone never interrupts; hits still do. Autopilot characters keep the setting and simply think again.
   - **Recovery survives a hit:** a hit clears the queue, but an action that has already landed keeps running to its end, so a fast attack still leaves its user open for the rest of its cost.
@@ -94,7 +94,7 @@ Movement is gridless and fully 3D in the rules: positions, facing and ranges use
 
 - **Positions** in metres (x, y, height); **facing** as an exact angle. The sprite snaps to 4 or 8 directions.
 - **Heights are continuous:** floors, stairs, ramps and platforms can sit at any height.
-- **Ranges** are distances (placeholders: punch reach 0.8 m, loot within 1 m of the target).
+- **Ranges** are distances (placeholders: loot within 1 m of the target).
 - **Bodies** are capsules (placeholders: radius 0.3 m, height 1.7 m); walls, floors, stairs and ramps are 3D shapes.
 - **Resolution:** the server moves everyone along their paths in small ticks; bodies that would overlap stop.
 - **Pathfinding** uses 3D navigation meshes, which cover stairs and ramps. The server's 3D world is never drawn.
@@ -181,6 +181,7 @@ Each character runs one queue of orders, one at a time (2026-12-21) if one ends,
 - **Uncontested attacks** follow the rulebook's rule of one: only a natural 1 misses. A hit wounds a random body part (d6: legs, arms, torso, head) by the attack's damage. Pain, effects of wounds and death come later.
 - **Ordering an attack:** it can be ordered, and its wind-up started, with the target up to 0.5 m (placeholder) beyond reach plus leeway; it only has to be within reach plus leeway at impact.
 - **Melee is target-locked:** an attack picks its target when it starts; no hitboxes or animation sync. At impact it lands if the target is still within reach plus a leeway (placeholder 0.5 m), so short attacks can't be escaped by walking away (a block or another defence must answer them), while a slow attack with a long wind-up can be.
+- **Melee reach has three classes (2026-12-26):** unarmed 0.8 m, short weapons 1.0 m (knife, machete, crowbar), long weapons 1.2 m (bat, axe, pipe), all with the same leeway; an attack takes its class, never its own number. Punch and kick share the unarmed reach. The steps are small on purpose: at 1.4 m/s, 0.4 m costs about 0.3 s to close, which one good block earns; a much bigger gap would let the longer weapon hit again before the other gets close. Weapon attacks aren't built.
 - **Wide attacks (later, for weapons):** an area property in the attack's data (such as a 90° arc within 1.2 m). At impact everyone inside the area, not only the target, rolls to defend, so swinging in a crowded hallway risks hitting a bystander or an ally.
 - **Same tick:** when actions land on the same tick, a tiebreak roll with contextual modifiers decides which goes first; the first can cancel the other (specifics later).
 
@@ -190,9 +191,12 @@ Every input, whether a click, a button or a typed command, becomes the same inte
 
 - **Command pattern:** clicks and buttons build orders directly; the terminal is an interpreter that parses text into the same orders. Both inputs can always do the same things.
 - **Click controls:** click a target on the map (door, player, box) or use buttons. Clicking the ground orders a walk to that point (click-to-move).
-  - **Nothing is keyboard-only (2026-12-23):** every key has a clickable way to do the same thing. Today Space, Backspace and Esc have no buttons yet (UI pass).
+  - **Nothing is keyboard-only (2026-12-23):** every key has a clickable way to do the same thing. Space, Backspace and Esc have buttons under the draft.
   - **Conditionals by clicks (2026-12-23):** built inline in the normal draft, not in a separate panel. Picking a trigger opens a branch; the next clicks go into it, indented as in the typed form; adding another `if`, switching to `otherwise` and closing the conditional each have a button. Only if this stays clean and elegant; otherwise the terminal becomes the definitive way to write conditionals.
     - First draft: one **If…** button on the draft bar (beside Undo, Clear, Confirm) opens a trigger menu grouped by subject (`someone`, each known character, later objects). While a conditional is open, the bar shows **+ If…**, **Otherwise** and **Done** (the period) instead. The right-click menu doesn't offer triggers: it stays about doing things to the target.
+    - **Built (2026-12-26):** the draft and the confirmed queue show as an indented block, with the buttons under it (also **And...**). While a conditional is open, Space closes it and a second Space sends the draft; clicking an `if` or `otherwise` moves the cursor there; Backspace peels off one piece at a time, reopening a closed conditional. Done without an `otherwise` makes it `wait`: the character holds until a trigger fires or something interrupts.
+    - **People in the block are clickable (2026-12-26):** in an open conditional, `someone`, `them` and names open the same menu as clicking that character on the map, adding to that branch. `someone` and `them` have a colour of their own (violet on a dark tag), used for nothing else; names use their character's colour.
+    - **Branches aren't checked for reach or sight (2026-12-26):** nobody knows where the character will be, so any action is allowed and fails when it runs if it can't be done. Walks are refused only if no route exists even with every door open. `otherwise` is checked like the rest of the draft.
   - **Conditionals in the draft (2026-12-23):** the draft plans as if no trigger fires: steps after a conditional start where `otherwise` ends (reach checks, path previews), like a door order assumed to work. If a branch fires and a later action is out of reach when it comes up, it fails like any failed click order and the queue carries on; walks find their route when they run.
   - Typed commands show on the map exactly like click drafts (nodes, paths, duration tags). Branches are drawn faded or dashed, starting where the watch starts; their tags count from when the branch can start (after the trigger, and after any stun), written with a "+" (`+1.3 s`). `otherwise` and the steps after it keep normal tags.
   - The terminal's indented view of the draft shows the same tags, in the same palette colours as the map.
@@ -271,6 +275,13 @@ walk to the stairs
 - **`someone`** (the only such word; no `anyone`) is decided when the trigger fires; inside that branch `them` (or `him`, `her`) means that character: `if someone attacks me: punch them`.
 - **`and`** joins conditions, at most one event per condition, and each joined part counts as a condition for the cost.
 - **`if someone hits me`:** the queue is kept instead of cleared, and the branch runs when the stun ends, plus 0.1 s per condition. The hit cooldown still applies. Example: `if someone hits me: walk to the door otherwise: search the crate`.
+  - **Built in the simulation (2026-12-26):** all the first triggers, `and`, `until`, `wait until` and `them`. Orderable by clicks except `until` and `wait until`, which wait for the terminal. When the step comes up, `otherwise` unfolds into the queue and is watched until its last order ends; an action of `otherwise` that already landed keeps its recovery before the branch starts. Another interrupt hands the whole conditional back as a draft step. A hit within the cooldown doesn't fire the trigger: it covers exactly the hits that would have interrupted.
+  - **Trigger details (2026-12-26):**
+    - `is in reach`: a melee hit from you would connect right now, with what you're holding. For someone you can't see, neither `in reach` nor `out of reach` is true; `is out of sight` is, even if you never saw them.
+    - `I spot` needs 3 s unseen, like the sight interrupt; `I see` doesn't.
+    - `attacks me`: the 0.1 s per condition counts from the start of the wind-up.
+    - `someone` is the same person throughout a branch joined with `and`; for a state, the nearest in view who fits.
+    - A sight trigger covers its interrupt even when the rest of its `and` is false (the player already planned for that person); a hit is covered only if its branch runs.
 - **Triggers and interrupts are separate lists:** interrupts are a short fixed set (seeing someone, a hit, later seeing a trap); triggers are a wider vocabulary for conditionals, including states that should never interrupt (someone in reach, low health). Underneath, both read one event stream, so merging them later stays cheap.
 - **Covering:** a trigger covers the interrupt about the same subject: `if I spot Bruno` covers seeing Bruno, not a third player; `if I spot someone` covers anyone. An interrupt the conditional doesn't mention still interrupts. Triggers with no matching interrupt cover nothing.
 - **No hard cap** on the number of conditions: the growing penalty limits long chains.
@@ -325,7 +336,8 @@ These topics are not designed yet.
 - [ ] **Interactive cutscenes:** who triggers them, one player or a group, how they hand back to the clock.
 - [ ] **Tuning:** conditional penalties and delays, how Agility changes them, and the decision timer.
 - [ ] **Running and interrupts (Pedro's idea):** walking past a trap you see interrupts you; running doesn't allow that interrupt, so you fall in. Probably not every interrupt: a hit should still stop a runner. Needs traps and running first.
-- [ ] **Drafts and conditionals:** how a sketched draft, and erasing it, works with the terminal's conditionals.
+- [x] **Drafts and conditionals:** an indented block, erased piece by piece (2026-12-26).
+- [ ] **Stuck waits:** a confirmed `wait` with no limit ends only by a trigger or an interrupt; there is no way to call it off.
 - [ ] **Duration scale:** the exact anchor times (set by combat timings), more palette themes, and maybe colouring a step by its own time instead of the total.
 - [ ] **NPC brains:** the autopilot brain (wander, glance around; track and approach anyone seen) is a first stand-in for NPC decision making.
 - [ ] **Tracking grace:** its length, whether stats change it, and what counts as losing the target.
@@ -337,6 +349,11 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-26 | `them` is ordered by clicking the coloured word in the draft | Clicking your own character was rejected as inelegant; a ghost on the map suggests a position nobody knows; buttons crowd the bar as actions grow |
+| 2026-12-26 | Done without an `otherwise` means `wait`; branches aren't checked for reach | Requiring an `otherwise`, and checking from where the conditional starts, were the alternatives |
+| 2026-12-26 | Three melee reach classes: unarmed 0.8 m, short 1.0 m, long 1.2 m | One fixed distance (weapons lose identity) and a reach per attack (too much to balance now) were the alternatives |
+| 2026-12-26 | Reach is unknown for someone out of sight; `out of sight` is true even if never seen; `I spot` needs 3 s unseen | Same memory as the sight interrupt |
+| 2026-12-26 | A hit within the hit cooldown doesn't fire `hits me` | The trigger covers exactly the hits that would have interrupted |
 | 2026-12-23 | Conditional cost: 0.1 s per condition on every branch, plus −1 per condition on branches that roll | Replaces the 2026-12-21 rule. A reaction block is up at 0.3 s: it can't stop a punch, only a kick, so punches must be read. A reaction-tick delay (cost twice) and "the attacker wins timing ties" were rejected |
 | 2026-12-23 | An exact tick match between a guard and an impact is a tie; the defender wins | Matches the defender winning roll ties |
 | 2026-12-23 | `when I'm hit` (now `someone hits me`) exists and covers the hit interrupt; the queue is kept and the branch runs after the stun | A hit that always clears the queue was the alternative |

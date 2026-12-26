@@ -21,7 +21,8 @@ func describe() -> String:
 	return "turn to " + Order.look_text(look, look_name)
 
 
-func step(_sim: Simulation, ch: SimCharacter, _dt: float) -> bool:
+func step(_sim: Simulation, ch: SimCharacter, dt: float) -> bool:
+	spare = dt
 	if ch.look_target == null:
 		return ch.track_id < 0
 	var d: Vector3 = ch.look_target - ch.pos

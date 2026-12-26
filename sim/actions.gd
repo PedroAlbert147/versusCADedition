@@ -6,6 +6,11 @@ class_name Actions
 
 const COST_SECONDS := 1.0
 const PRIORITY_SECONDS := 0.2
+## Melee attacks take their reach from a class, never their own number, in small steps: a big gap
+## would let the longer weapon hit again before the other gets close.
+const MELEE_REACH := { unarmed = 0.8, short = 1.0, long = 1.2 }
+## A melee attack lands if the target is at most this much beyond its reach at impact.
+const LEEWAY := 0.5
 ## An attack can be ordered, and its wind-up started, this much beyond reach plus leeway; it only
 ## has to be within reach plus leeway when it lands.
 const ORDER_SLACK := 0.5
@@ -42,34 +47,49 @@ static func fits(action: String, props: Dictionary) -> bool:
 	return true
 
 
+## Whether an action could ever fit an object, whatever its state is by then.
+static func could_fit(action: String, obj: WorldObject) -> bool:
+	var reqs: Dictionary = all()[action].get("requires", {})
+	return reqs.keys().all(func(key): return obj.state.has(key) or obj.props().get(key) == reqs[key])
+
+
 static func in_reach(action: String, obj: WorldObject, pos: Vector3) -> bool:
 	return obj.distance_to(pos) <= all()[action].get("reach", 1.0)
 
 
 static func reaches(action: String, from: Vector3, to: Vector3, slack := 0.0) -> bool:
-	return Vector2(to.x - from.x, to.z - from.z).length() <= all()[action].get("reach", 1.0) + slack + 0.001 \
-		and absf(to.y - from.y) < 1.5
+	return _within(MELEE_REACH[all()[action].reach] + slack, from, to)
+
+
+## Whether a melee hit of this reach class would land now.
+static func connects(reach: String, from: Vector3, to: Vector3) -> bool:
+	return _within(MELEE_REACH[reach] + LEEWAY, from, to)
+
+
+static func _within(distance: float, from: Vector3, to: Vector3) -> bool:
+	return Vector2(to.x - from.x, to.z - from.z).length() <= distance + 0.001 and absf(to.y - from.y) < 1.5
 
 
 ## Whether an attack on a character at `to` can be ordered or started from `from`.
 static func can_order(action: String, from: Vector3, to: Vector3) -> bool:
-	return reaches(action, from, to, all()[action].get("leeway", 0.0) + ORDER_SLACK)
+	return reaches(action, from, to, LEEWAY + ORDER_SLACK)
 
 
-## Actions on an object that fit these properties and reach it from a position.
-static func available(obj: WorldObject, props: Dictionary, pos: Vector3) -> Array[String]:
+## Actions on an object that fit these properties and reach it from a position; `anywhere`: every one
+## that could fit, for a conditional's branch.
+static func available(obj: WorldObject, props: Dictionary, pos: Vector3, anywhere := false) -> Array[String]:
 	var out: Array[String] = []
 	for a in all():
-		if all()[a].get("on") == "object" and fits(a, props) and in_reach(a, obj, pos):
+		if all()[a].get("on") == "object" and (could_fit(a, obj) if anywhere else fits(a, props) and in_reach(a, obj, pos)):
 			out.append(a)
 	return out
 
 
-## Actions on a character standing at `target`, from a position.
-static func on_character(from: Vector3, target: Vector3) -> Array[String]:
+## Actions on a character standing at `target`, from a position; `anywhere`: all of them.
+static func on_character(from: Vector3, target: Vector3, anywhere := false) -> Array[String]:
 	var out: Array[String] = []
 	for a in all():
-		if all()[a].get("on") == "character" and can_order(a, from, target):
+		if all()[a].get("on") == "character" and (anywhere or can_order(a, from, target)):
 			out.append(a)
 	return out
 

@@ -25,6 +25,8 @@ var characters: Array[SimCharacter] = []
 var objects := {}
 ## Attacks landing this tick, resolved once everything else this tick has landed.
 var impacts := []
+## Events of this tick that conditionals can watch for: { to, on, who, ago (seconds) }.
+var happened := []
 var time := 0.0
 var running := false
 var rng := RandomNumberGenerator.new()
@@ -84,8 +86,8 @@ func _tick() -> void:
 	time += TICK
 	for ch in characters:
 		var before := ch.pos
-		ch.stun_left = maxf(ch.stun_left - TICK, 0.0)
 		_run(ch)
+		ch.stun_left = maxf(ch.stun_left - TICK, 0.0)
 		ch.update_facing(TICK)
 		if ch.pos != before:
 			ch.step_clock += TICK
@@ -94,22 +96,27 @@ func _tick() -> void:
 				sound(ch, "footsteps", FOOTSTEP_LOUDNESS)
 	_resolve_impacts()
 	_update_sight()
+	for ch in characters:
+		if ch.watching():
+			ch.fire(self, happened.filter(func(h): return h.to == ch.id and (h.on != "attacks" or ch.seen.has(h.who))))
+	happened.clear()
 
 
-## Runs the front of the queue; when an order ends, the next one starts on the same tick. While
-## stunned, an order already running goes on but nothing new starts.
+## Runs the front of the queue; an order that ends partway through the tick leaves the rest of it to
+## the next one. While stunned, an order already running goes on but nothing new starts.
 func _run(ch: SimCharacter) -> void:
-	for i in 8:
-		if ch.queue.is_empty():
-			return
+	var dt := TICK
+	while dt > 0.0001 and not ch.queue.is_empty():
 		var o: Order = ch.queue[0]
 		if not o.started:
 			if ch.stunned():
 				return
 			o.started = true
+			o.began = time - dt
 			o.start(self, ch)
-		if not o.step(self, ch, TICK):
+		if not o.step(self, ch, dt):
 			return
+		dt = o.spare
 		o.done = true
 		ch.queue.pop_front()
 		if ch.idle():
@@ -129,7 +136,9 @@ func _update_sight() -> void:
 			if not a.seen.has(id):
 				emit_event("sees", a, { target = id, pos = characters[id].pos }, [a.id])
 				if time - a.last_seen.get(id, -INF) > SIGHT_MEMORY:
-					surprise = id
+					happened.append({ to = a.id, on = "spot", who = id, ago = 0.0 })
+					if not (a.watching() and a.watch.covers_sight(id)):
+						surprise = id
 			a.last_seen[id] = time
 		for id in a.seen:
 			if not now.has(id):
@@ -207,8 +216,8 @@ func interrupt(ch: SimCharacter, why: String, data := {}) -> void:
 ## An attack landing: it needs the target within reach plus leeway. A target whose guard is up
 ## against it, and who sees the attacker, contests it (Versus: the defender wins ties; a guard that
 ## holds ends at once, freeing the defender while the attacker recovers); otherwise
-## only a natural 1 misses. A hit wounds a random body part, interrupts the target and stuns them
-## (Actions.stun), unless a hit already did within HIT_COOLDOWN.
+## only a natural 1 misses. A hit wounds a random body part, interrupts the target (or fires the
+## `hits me` trigger they are watching for) and stuns them (Actions.stun), unless a hit already did within HIT_COOLDOWN.
 func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = null) -> void:
 	var data := o.data()
 	var target := characters[o.target]
@@ -219,12 +228,12 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 	for c in characters:
 		if c.seen.has(attacker.id) or c.seen.has(target.id):
 			to.append(c.id)
-	if not Actions.reaches(o.action, attacker.pos, target.pos, data.get("leeway", 0.0)):
+	if not Actions.reaches(o.action, attacker.pos, target.pos, Actions.LEEWAY):
 		e.result = "out of reach"
 		emit_event("attack", attacker, e, to)
 		return
 	var die := rng.randi_range(1, 20)
-	var attack := die + roll_bonus(attacker, data.roll)
+	var attack := die + roll_bonus(attacker, data.roll) - o.penalty
 	e.attack = attack
 	var guard: ActionOrder = null
 	var current: Array = target.queue
@@ -232,7 +241,7 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 			and target.seen.has(attacker.id):
 		guard = current[0]
 	if guard:
-		var defence := rng.randi_range(1, 20) + roll_bonus(target, guard.data().roll)
+		var defence := rng.randi_range(1, 20) + roll_bonus(target, guard.data().roll) - guard.penalty
 		e.defence = defence
 		e.defended_with = guard.action
 		if defence >= attack:
@@ -256,7 +265,8 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 	emit_event("attack", attacker, e, to)
 	if stuns:
 		target.hit_at = time
-		interrupt(target, "hit")
+		if not target.fire(self, [{ on = "hits", who = attacker.id, ago = 0.0 }], "hits"):
+			interrupt(target, "hit")
 		target.stun_left = e.stun
 
 

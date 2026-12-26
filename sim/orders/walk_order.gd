@@ -51,6 +51,7 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 		var pos := ch.pos.move_toward(to, move)
 		if sim.blocked(ch, pos) or sim.door_between(ch.pos, pos):
 			sim.emit_event("blocked", ch)
+			spare = budget / Simulation.WALK_SPEED
 			return true
 		ch.move_dir = pos - ch.pos
 		ch.pos = pos
@@ -59,6 +60,7 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 			next += 1
 	if next >= path.size():
 		ch.move_dir = Vector3.ZERO
+		spare = budget / Simulation.WALK_SPEED
 		if path.size() >= 2:
 			sim.emit_event("arrive", ch)
 		return true

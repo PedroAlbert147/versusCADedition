@@ -30,7 +30,10 @@ var dev_button := Button.new()
 ## Player settings, until the UI pass.
 var sight_button := Button.new()
 var swap_panel := SwapPanel.new()
+var outline := Outline.new()
 var allow_tab := true
+## Where the last mouse event was, for menus opened from the interface.
+var mouse := Vector2.ZERO
 var _menu: Control
 
 
@@ -72,6 +75,8 @@ func _ready() -> void:
 	ui.add_child(sight_button)
 	sight_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	sight_button.position.y -= 40
+	outline.position = Vector2(8, 112)
+	ui.add_child(outline)
 	swap_panel.visible = false
 	ui.add_child(swap_panel)
 	swap_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 8)
@@ -110,23 +115,34 @@ func say(pos: Vector3, text: String, color: Color) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
-## A small menu at a screen point: entries are [label, Callable] pairs. Any other click closes it.
+## A small menu at a screen point: entries are [label, Callable], and a colour if any. Any
+## other click closes it. It moves to stay on screen.
 func show_menu(screen: Vector2, entries: Array) -> void:
 	close_menu()
 	var box := VBoxContainer.new()
 	var panel := PanelContainer.new()
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.14, 0.14, 0.16)
+	bg.border_color = Color(1, 1, 1, 0.25)
+	bg.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel", bg)
 	panel.add_child(box)
 	panel.position = screen
 	for entry in entries:
 		var button := Button.new()
 		button.text = entry[0]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if entry.size() > 2:
+			button.add_theme_color_override("font_color", entry[2])
+			button.add_theme_color_override("font_hover_color", entry[2])
 		var action: Callable = entry[1]
 		button.pressed.connect(func():
 			close_menu()
 			action.call())
 		box.add_child(button)
 	ui.add_child(panel)
+	var room := get_viewport_rect().size - panel.get_combined_minimum_size()
+	panel.position = screen.min(room).max(Vector2.ZERO)
 	_menu = panel
 
 
@@ -191,6 +207,11 @@ func character_at(screen: Vector2) -> Dictionary:
 		if Geometry2D.get_closest_point_to_segment(p, feet, head).distance_to(p) < 0.35 * WorldView.SCALE:
 			return c
 	return {}
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		mouse = event.position
 
 
 func _unhandled_input(event: InputEvent) -> void:

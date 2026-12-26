@@ -63,10 +63,11 @@ static func text(seconds: float) -> String:
 	return "%d m %02d s" % [floori(seconds / 60.0), int(seconds) % 60]
 
 
-## A rounded tag centred above a screen point; a dimmer border for steps still in the draft.
-static func draw_tag(canvas: CanvasItem, at: Vector2, seconds: float, faded := false) -> void:
+## A rounded tag centred above a screen point; a dimmer border for steps still in the draft, a
+## plus for a conditional's branch, whose time counts from when it can start.
+static func draw_tag(canvas: CanvasItem, at: Vector2, seconds: float, faded := false, plus := false) -> void:
 	var font := ThemeDB.fallback_font
-	var label := text(seconds)
+	var label := ("+" if plus else "") + text(seconds)
 	var size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12) + Vector2(10, 4)
 	var rect := Rect2(at - Vector2(size.x / 2, size.y + 12), size)
 	var bg := color(seconds)

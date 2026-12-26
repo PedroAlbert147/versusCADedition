@@ -101,74 +101,146 @@ func _handle(from: int, msg: Dictionary) -> void:
 				sim.order(ch, WaitOrder.new(1.0))
 		"orders":
 			var steps = msg.get("steps")
-			if not steps is Array or ch.queue.size() + steps.size() > MAX_QUEUE:
+			if not steps is Array:
 				return
-			var orders: Array[Order] = []
-			var waypoint := _last_waypoint(ch)
+			var ctx := { waypoint = _last_waypoint(ch), changes = {}, look = null, look_name = "",
+				branch = false, nested = false, room = MAX_QUEUE - ch.queue.size() }
 			var last: Order = null
-			var changes := {}
-			for o in ch.queue:
+			for o in ch.planned():
 				if o is LookOrder or o is WalkOrder:
 					last = o
 				elif o is ActionOrder:
-					_change(changes, o)
-			var look: Variant = last.look if last else null
-			var look_name: String = last.look_name if last else ""
-			if last == null and ch.track_id >= 0:
-				look = ch.track_id
-				look_name = sim.characters[ch.track_id].name
-			for step in steps:
-				if not step is Dictionary:
-					return
-				var to = step.get("to")
-				var at = step.get("at")
-				var target = step.get("target")
-				match step.get("type"):
-					"walk":
-						if not (to is Vector3 and to.is_finite()) or not sim.reachable(waypoint, to, changes):
-							outbox[from].append({ t = sim.time, kind = "refused", actor = ch.id, pos = to if to is Vector3 else ch.pos })
-							_send_state(from)
-							return
-						orders.append(WalkOrder.new(to, look, look_name))
-						orders[-1].changes = changes.duplicate(true)
-						last = orders[-1]
-						waypoint = to
-					"look":
-						if not (at is Vector3 and at.is_finite()):
-							return
-						look = at
-						look_name = ""
-						if target is int and ch.seen.has(target):
-							look = target
-							look_name = sim.characters[target].name
-						orders.append(LookOrder.new(look, look_name))
-						last = orders[-1]
-					"action":
-						var o := _action(ch, step, waypoint)
-						if o == null:
-							outbox[from].append({ t = sim.time, kind = "cant_act", actor = ch.id, pos = ch.pos,
-								action = str(step.get("action")), object = "that", why = "not possible from there" })
-							_send_state(from)
-							return
-						orders.append(o)
-						_change(changes, o)
-					_:
-						return
-			for o in orders:
-				sim.order(ch, o)
+					_change(ctx.changes, o)
+			if last:
+				ctx.look = last.look
+				ctx.look_name = last.look_name
+			elif ch.track_id >= 0:
+				ctx.look = ch.track_id
+				ctx.look_name = sim.characters[ch.track_id].name
+			var orders = _orders(from, ch, steps, ctx)
+			if orders != null:
+				for o in orders:
+					sim.order(ch, o)
 	_send_state(from)
+
+
+## Steps from a client as orders, or null if any can't be ordered (the client is told which). `ctx`
+## is what the steps before leave behind: waypoint, look, object changes, room in the queue. In a
+## conditional's branch nobody knows where the character will be, so reach and sight aren't checked;
+## a step that turns out impossible fails when it runs.
+func _orders(from: int, ch: SimCharacter, steps: Array, ctx: Dictionary) -> Variant:
+	var out := []
+	for step in steps:
+		ctx.room -= 1
+		if not step is Dictionary or ctx.room < 0:
+			return null
+		var to = step.get("to")
+		var at = step.get("at")
+		var target = step.get("target")
+		match step.get("type"):
+			"walk":
+				var doors: Dictionary = WorldObject.all_open(sim.objects) if ctx.branch else ctx.changes
+				if not (to is Vector3 and to.is_finite()) or not sim.reachable(ctx.waypoint, to, doors):
+					outbox[from].append({ t = sim.time, kind = "refused", actor = ch.id, pos = to if to is Vector3 else ch.pos })
+					return null
+				var o := WalkOrder.new(to, ctx.look, ctx.look_name)
+				o.changes = ctx.changes.duplicate(true)
+				out.append(o)
+				ctx.waypoint = to
+			"look":
+				if not (at is Vector3 and at.is_finite()):
+					return null
+				ctx.look = at
+				ctx.look_name = ""
+				if ctx.branch and target is int and target == Order.THEM:
+					ctx.look = target
+					ctx.look_name = "them"
+				elif target is int and (ch.seen.has(target) or ctx.branch and _is_other(ch, target)):
+					ctx.look = target
+					ctx.look_name = sim.characters[target].name
+				out.append(LookOrder.new(ctx.look, ctx.look_name))
+			"action":
+				var o := _action(ch, step, ctx.waypoint, ctx.branch)
+				if o == null:
+					outbox[from].append({ t = sim.time, kind = "cant_act", actor = ch.id, pos = ch.pos,
+						action = str(step.get("action")), object = "that", why = "not possible from there" })
+					return null
+				out.append(o)
+				_change(ctx.changes, o)
+			"wait":
+				var seconds = step.get("seconds")
+				if not (ctx.nested and seconds is float and seconds > 0.0) or (is_inf(seconds) and ctx.branch):
+					return null
+				out.append(WaitOrder.new(seconds))
+			"if":
+				var o = null if ctx.nested else _conditional(from, ch, step, ctx)
+				if o == null:
+					return null
+				out.append(o)
+			_:
+				return null
+	return out
+
+
+func _conditional(from: int, ch: SimCharacter, step: Dictionary, ctx: Dictionary) -> IfOrder:
+	var branches = step.get("branches")
+	var otherwise = step.get("otherwise")
+	if not (branches is Array and otherwise is Array) or branches.is_empty():
+		return null
+	var ifs := []
+	for b in branches:
+		if not (b is Dictionary and b.get("steps") is Array and _valid_when(ch, b.get("when"))):
+			return null
+		var inside := ctx.duplicate(true)
+		inside.branch = true
+		inside.nested = true
+		inside.room -= b.when.size()
+		var orders = _orders(from, ch, b.steps, inside)
+		if orders == null:
+			return null
+		ctx.room = inside.room
+		ifs.append({ when = b.when.map(func(c): return { on = c.on, who = c.who }), orders = orders })
+	ctx.nested = true
+	var other = _orders(from, ch, otherwise, ctx)
+	ctx.nested = false
+	if other == null:
+		return null
+	return IfOrder.new(ifs, other if other else [WaitOrder.new(INF)])
+
+
+## Conditions that make sense together: known triggers about someone else, at most one event, and no
+## unnamed person out of sight.
+func _valid_when(ch: SimCharacter, when: Variant) -> bool:
+	if not when is Array or when.is_empty():
+		return false
+	var events := 0
+	for c in when:
+		if not (c is Dictionary and c.get("on") is String and c.get("who") is int):
+			return false
+		if not (c.who == IfOrder.SOMEONE and c.on != "unseen" or _is_other(ch, c.who)):
+			return false
+		if IfOrder.EVENTS.has(c.on):
+			events += 1
+		elif not IfOrder.STATES.has(c.on):
+			return false
+	return events <= 1
+
+
+func _is_other(ch: SimCharacter, id: int) -> bool:
+	return id >= 0 and id < sim.characters.size() and id != ch.id
 
 
 ## An action step from a client, or null if it can't be ordered from the waypoint before it:
 ## an object must be in reach; a character must be seen now and in reach of where they are seen.
-func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3) -> ActionOrder:
+## `anywhere` (a conditional's branch) skips reach and sight, and allows `them`.
+func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3, anywhere := false) -> ActionOrder:
 	var action = step.get("action")
 	if not (action is String and Actions.all().has(action)):
 		return null
 	match Actions.all()[action].get("on"):
 		"object":
 			var obj = sim.objects.get(step.get("object"))
-			if obj is WorldObject and Actions.in_reach(action, obj, waypoint):
+			if obj is WorldObject and (Actions.could_fit(action, obj) if anywhere else Actions.in_reach(action, obj, waypoint)):
 				var o := ActionOrder.new(action, obj.name)
 				if action == "swap":
 					var take = step.get("take", [])
@@ -181,7 +253,10 @@ func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3) -> ActionOrd
 				return o
 		"character":
 			var target = step.get("target")
-			if target is int and ch.seen.has(target) and Actions.can_order(action, waypoint, sim.characters[target].pos):
+			if anywhere and target is int and target == Order.THEM:
+				return ActionOrder.new(action, target)
+			if target is int and _is_other(ch, target) and (anywhere or ch.seen.has(target) \
+					and Actions.can_order(action, waypoint, sim.characters[target].pos)):
 				var o := ActionOrder.new(action, target)
 				o.target_name = sim.characters[target].name
 				return o
@@ -200,9 +275,10 @@ func _change(changes: Dictionary, o: ActionOrder) -> void:
 
 
 func _last_waypoint(ch: SimCharacter) -> Vector3:
-	for i in range(ch.queue.size() - 1, -1, -1):
-		if ch.queue[i] is WalkOrder:
-			return ch.queue[i].target
+	var queue := ch.planned()
+	for i in range(queue.size() - 1, -1, -1):
+		if queue[i] is WalkOrder:
+			return queue[i].target
 	return ch.pos
 
 

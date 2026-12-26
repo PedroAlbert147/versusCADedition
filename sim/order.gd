@@ -2,20 +2,28 @@ class_name Order
 extends RefCounted
 
 ## Every input becomes an Order. Orders run one at a time from the character's queue, each until
-## step() returns true.
+## step() returns true, leaving in `spare` the part of dt it didn't use.
+
+## As a target or look inside a conditional's branch: whoever fired its trigger.
+const THEM := -2
 
 var started := false
 var done := false
 var cancelled := false
 ## Placement order.
 var seq := 0
+## The match time when it started.
+var began := 0.0
+## Seconds of the last step left for the next order.
+var spare := 0.0
 
 
 func start(_sim: Simulation, _ch: SimCharacter) -> void:
 	pass
 
 
-func step(_sim: Simulation, _ch: SimCharacter, _dt: float) -> bool:
+func step(_sim: Simulation, _ch: SimCharacter, dt: float) -> bool:
+	spare = dt
 	return true
 
 

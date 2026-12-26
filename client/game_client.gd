@@ -2,7 +2,8 @@ class_name GameClient
 extends Node
 
 ## Connects to a server and draws only what it is sent. Clicks sketch a draft of orders on this
-## client; Space sends the draft (or a wait when it is empty), Backspace erases the last step, Esc all.
+## client; Space closes an open conditional, else sends the draft (or a wait when it is empty),
+## Backspace erases the last step, Esc all.
 ## Put it in a SubViewport with its own 3D world when several clients share one window.
 
 const SMOOTHING := 12.0
@@ -15,7 +16,7 @@ var objects := {}
 var me_id := -1
 var roster := {}
 var state := {}
-var draft: Array[Dictionary] = []
+var draft := Draft.new()
 var nav_ready := false
 var show_ghosts := false
 ## What each searched container held when last near it (name: items).
@@ -30,12 +31,15 @@ func connect_to(address: String, port := GameServer.PORT) -> Error:
 	add_child(view)
 	view.allow_tab = false
 	view.ground_clicked.connect(_draft_walk)
-	view.look_clicked.connect(func(p): draft.append({ type = "look", at = p }))
+	view.look_clicked.connect(func(p): draft.add({ type = "look", at = p }))
 	view.target_clicked.connect(_on_target)
 	view.object_clicked.connect(_on_object)
 	view.confirm_pressed.connect(_confirm)
-	view.undo_pressed.connect(func(): draft.pop_back())
-	view.clear_pressed.connect(func(): draft.clear())
+	view.undo_pressed.connect(draft.undo)
+	view.clear_pressed.connect(draft.clear)
+	view.outline.button_pressed.connect(_on_button)
+	view.outline.person_clicked.connect(_on_person)
+	view.outline.section_clicked.connect(func(i): draft.cursor = i)
 	view.dev.changed.connect(_on_dev)
 	view.sight_button.toggled.connect(func(on): send({ type = "settings", stop_on_sight = on }))
 	view.dev.autopilot.connect(func(id, on): send({ type = "dev", autopilot = id, on = on }))
@@ -45,42 +49,95 @@ func connect_to(address: String, port := GameServer.PORT) -> Error:
 ## The menu for a character the player sees: look, walk up, and the actions that reach them from
 ## where the draft ends. On the player's own character: actions on oneself, like block.
 func _on_target(target: Dictionary, screen: Vector2) -> void:
-	var entries := []
-	if target.id == me_id:
-		for a in Actions.on_self():
-			var action: String = a
-			entries.append([Actions.all()[a].label, func(): draft.append({ type = "action", action = action, at = _draft_end() })])
-		if not entries.is_empty():
-			view.show_menu(screen, entries)
+	if target.id != me_id:
+		_person_menu(target.id, target.name, target.pos, screen)
 		return
-	var who: String = target.name
-	var at: Vector3 = target.pos
-	var id: int = target.id
-	entries = [
-		["Look at %s" % who, func(): draft.append({ type = "look", at = at, target = id })],
-		["Walk to %s" % who, func(): _draft_walk(_approach(at))],
-	]
-	for a in Actions.on_character(_draft_end(), at):
+	var entries := []
+	for a in Actions.on_self():
+		var action: String = a
+		entries.append([Actions.all()[a].label, func(): draft.add({ type = "action", action = action, at = _draft_end() })])
+	if not entries.is_empty():
+		view.show_menu(screen, entries)
+
+
+## `at`: where they are seen, or null when unknown (`them`, or someone out of view).
+func _person_menu(id: int, who: String, at: Variant, screen: Vector2) -> void:
+	var spot: Vector3 = _draft_end() if at == null else at
+	var entries := [["Look at %s" % who, func(): draft.add({ type = "look", at = spot, target = id })]]
+	if at != null:
+		entries.append(["Walk to %s" % who, func(): _draft_walk(_approach(spot))])
+	for a in Actions.on_character(_draft_end(), spot, draft.in_branch()):
 		var action: String = a
 		entries.append(["%s %s" % [Actions.all()[a].label, who],
-			func(): draft.append({ type = "action", action = action, target = id, at = _draft_end() })])
+			func(): draft.add({ type = "action", action = action, target = id, at = _draft_end() })])
 	view.show_menu(screen, entries)
 
 
+## A person clicked in the draft's text: the same menu, for the branch they are in.
+func _on_person(id: int, branch: int) -> void:
+	draft.cursor = branch
+	var screen := view.mouse
+	if id < 0:
+		_person_menu(Order.THEM, "them", null, screen)
+		return
+	var at: Variant = null
+	for c in state.others:
+		if c.id == id:
+			at = c.pos
+	_person_menu(id, roster[id].name, at, screen)
+
+
+func _on_button(what: String) -> void:
+	view.close_menu()
+	match what:
+		"if": _pick_subject(draft.add_if, false)
+		"and": _pick_subject(draft.add_and, _has_event())
+		"otherwise": draft.cursor = Draft.OTHERWISE
+		"done": draft.done()
+		"undo": draft.undo()
+		"clear": draft.clear()
+		"confirm": _confirm()
+
+
+func _has_event() -> bool:
+	return draft.open.branches[draft.cursor].when.any(func(c): return IfOrder.EVENTS.has(c.on))
+
+
+## Picking a trigger: first who it is about, then what they do. One event per branch.
+func _pick_subject(add: Callable, no_events: bool) -> void:
+	var screen := view.mouse
+	var subjects := [[IfOrder.SOMEONE, "someone", Outline.PERSON]]
+	for id in roster:
+		if id != me_id:
+			subjects.append([id, roster[id].name, roster[id].color.lightened(0.3)])
+	view.show_menu(screen, subjects.map(func(s): return [s[1] + "...", func(): _pick_trigger(add, no_events, s, screen), s[2]]))
+
+
+func _pick_trigger(add: Callable, no_events: bool, subject: Array, screen: Vector2) -> void:
+	var triggers := IfOrder.STATES.duplicate()
+	if not no_events:
+		triggers = IfOrder.EVENTS.merged(triggers)
+	if subject[0] == IfOrder.SOMEONE:
+		triggers.erase("unseen")
+	view.show_menu(screen, triggers.keys().map(func(on):
+		return ["if " + triggers[on] % subject[1], func(): add.call({ on = on, who = subject[0] }), subject[2]]))
+
+
 ## The menu for an object: look at it, and the actions that fit it and reach it from where the
-## draft ends. Actions never add walks, so an action shows only once a waypoint is close enough.
+## draft ends. Actions never add walks, so an action shows only once a waypoint is close enough;
+## in a conditional's branch, every action it could take.
 func _on_object(object_name: String, screen: Vector2) -> void:
 	var obj: WorldObject = objects[object_name]
 	var at := obj.point()
-	var entries := [["Look at the %s" % obj.label(), func(): draft.append({ type = "look", at = at })]]
-	for a in Actions.available(obj, _predicted(obj), _draft_end()):
+	var entries := [["Look at the %s" % obj.label(), func(): draft.add({ type = "look", at = at })]]
+	for a in Actions.available(obj, _predicted(obj), _draft_end(), draft.in_branch()):
 		var action: String = a
 		if action == "swap":
 			if containers.has(object_name):
 				entries.append(["%s the %s..." % [Actions.all()[a].label, obj.label()], func(): _open_swap(object_name)])
 			continue
 		entries.append(["%s the %s" % [Actions.all()[a].label, obj.label()],
-			func(): draft.append({ type = "action", action = action, object = object_name, at = at })])
+			func(): draft.add({ type = "action", action = action, object = object_name, at = at })])
 	view.show_menu(screen, entries)
 
 
@@ -94,7 +151,7 @@ func _open_swap(object_name: String) -> void:
 		view.swap_panel.chosen.disconnect(c.callable)
 	view.swap_panel.chosen.connect(func(take, leave):
 		if not (take.is_empty() and leave.is_empty()):
-			draft.append({ type = "action", action = "swap", object = object_name, at = obj.point(), take = take, leave = leave }))
+			draft.add({ type = "action", action = "swap", object = object_name, at = obj.point(), take = take, leave = leave }))
 	view.swap_panel.open(obj.label(), containers[object_name], carried)
 
 
@@ -108,7 +165,7 @@ func _predicted(obj: WorldObject) -> Dictionary:
 ## What the queued and drafted actions will set on objects, assuming they work (name: properties).
 func _changes() -> Dictionary:
 	var out := {}
-	for st in state.me.steps + draft:
+	for st in state.me.steps + draft.before():
 		if st.has("object"):
 			if not out.has(st.object):
 				out[st.object] = {}
@@ -131,53 +188,73 @@ func _draft_walk(to: Vector3) -> void:
 	if not nav_ready or state.is_empty():
 		return
 	var from := _draft_end()
-	var doors := WorldObject.passable(objects, _changes())
+	var doors := WorldObject.passable(objects, WorldObject.all_open(objects) if draft.in_branch() else _changes())
 	if not Nav.reachable(world, from, to, doors):
 		view.say(to, "can't go there", Color(1, 0.5, 0.5))
 		return
-	draft.append({ type = "walk", to = to, path = Nav.path(world, from, to, doors) })
+	draft.add({ type = "walk", to = to, path = Nav.path(world, from, to, doors) })
 
 
 ## After an interrupt: the cancelled steps come back as the draft, ahead of anything already
 ## sketched, so Space carries on as planned. Walks are re-planned from where the character stands;
-## the first that no longer works ends the draft there.
+## the first that no longer works ends the draft there (in a branch, only that walk goes).
 func _redraft(cancelled: Array) -> void:
-	var steps := cancelled.duplicate()
-	for d in draft:
-		var st: Dictionary = d.duplicate()
-		st.erase("path")
-		steps.append(st)
+	var steps := cancelled + draft.message()
+	var writing := draft.is_open()
+	var cursor := draft.cursor
 	draft.clear()
-	for st in steps:
-		if st.type == "walk":
-			var before := draft.size()
-			_draft_walk(st.to)
-			if draft.size() == before:
+	for i in steps.size():
+		var st: Dictionary = steps[i]
+		if st.type != "if":
+			if not _readd(st):
 				return
-		else:
-			if not st.has("at"):
-				st.at = _draft_end()
-			draft.append(st)
+			continue
+		for b in st.branches:
+			draft.add_if(b.when[0])
+			for c in b.when.slice(1):
+				draft.add_and(c)
+			for inner in b.steps:
+				_readd(inner)
+		draft.cursor = Draft.OTHERWISE
+		var whole: bool = st.otherwise.all(_readd)
+		if whole and writing and i == steps.size() - 1:
+			draft.cursor = cursor
+			return
+		draft.done()
+		if not whole:
+			return
 
 
+func _readd(st: Dictionary) -> bool:
+	if st.type == "walk":
+		var before := draft.current().size()
+		_draft_walk(st.to)
+		return draft.current().size() > before
+	var step := st.duplicate()
+	if step.type == "action" and not step.has("at"):
+		step.at = _draft_end()
+	draft.add(step)
+	return true
+
+
+## Closes an open conditional first, so sending always takes a look at the whole draft.
 func _confirm() -> void:
-	if draft.is_empty():
+	if draft.is_open():
+		draft.done()
+		return
+	if draft.steps.is_empty():
 		send({ type = "wait" })
 		return
-	var steps := []
-	for d in draft:
-		var step := d.duplicate()
-		step.erase("path")
-		steps.append(step)
-	send({ type = "orders", steps = steps })
+	send({ type = "orders", steps = draft.message() })
 	draft.clear()
 
 
-## Where the next sketched step starts: the last drafted walk, else the last confirmed waypoint.
+## Where the next sketched step starts: the last walk before it, else the last confirmed waypoint.
 func _draft_end() -> Vector3:
-	for i in range(draft.size() - 1, -1, -1):
-		if draft[i].type == "walk":
-			return draft[i].to
+	var before := draft.before()
+	for i in range(before.size() - 1, -1, -1):
+		if before[i].type == "walk":
+			return before[i].to
 	return _confirmed_end()
 
 
@@ -290,7 +367,7 @@ func _update_view(delta: float) -> void:
 	var dv := _draft_view()
 	view.world.draft = dv
 	_update_dev(seen, dv.get("steps", []))
-	var sketch := ", ".join(draft.map(func(d): return d.get("action", d.type))) if draft else "nothing (Space waits)"
+	view.outline.update(state.me.orders, draft, roster)
 	var hurt := []
 	for part in state.me.wounds:
 		hurt.append("%s %d" % [part, state.me.wounds[part]])
@@ -300,59 +377,78 @@ func _update_view(delta: float) -> void:
 	for p in state.me.pockets:
 		for item in p.items:
 			carrying.append("%s (%s)" % [Items.label(item), p.name])
-	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nYou: %s\nDraft: %s\nWounds: %s\nCarrying %.1f/%.0f kg: %s" % [
-		state.t, waiting if waiting else "nobody", state.me.queue, sketch, ", ".join(hurt) if hurt else "none",
+	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nWounds: %s\nCarrying %.1f/%.0f kg: %s" % [
+		state.t, waiting if waiting else "nobody", ", ".join(hurt) if hurt else "none",
 		state.me.weight, state.me.weight_limit, ", ".join(carrying) if carrying else "nothing"]
 
 
 ## The draft as the view draws it: routes, looks from the waypoint where each one sits, and tags
 ## with when each step ends. A draft runs in the order it was placed, after the confirmed queue.
 func _draft_view() -> Dictionary:
-	if draft.is_empty():
+	if draft.steps.is_empty():
 		return {}
-	var plans := []
-	var looks := []
-	var tags := []
-	var steps := []
-	var look: Variant = null
+	var out := { plans = [], branch_plans = [], looks = [], tags = [], steps = [], end = _draft_end() }
+	var at := { from = _confirmed_end(), face = state.me.facing, look = null, ends = 0.0 }
 	if not state.me.steps.any(func(s): return s.get("looks", false)):
 		for c in state.others:
 			if c.id == state.me.get("tracking", -1):
-				look = c.pos
-	var from := _confirmed_end()
-	var face: float = state.me.facing
-	var ends := 0.0
+				at.look = c.pos
 	for st in state.me.steps:
-		ends = maxf(ends, st.ends)
-	for d in draft:
+		at.ends = maxf(at.ends, st.ends)
+	_sketch(draft.steps, at, out, false)
+	return out
+
+
+## Adds steps to the view from `at` (position, facing, look and time where they start), and notes on
+## each when it ends. `branch`: a conditional's branch, timed from when it can start.
+func _sketch(steps: Array, at: Dictionary, out: Dictionary, branch: bool) -> void:
+	for d in steps:
+		if d.type == "if":
+			var lag := 0.0
+			for b in d.branches:
+				lag += IfOrder.LAG * b.when.size()
+			for b in d.branches:
+				var start := at.duplicate()
+				start.ends = lag
+				_sketch(b.steps, start, out, true)
+			at.ends += lag
+			_sketch(d.otherwise, at, out, false)
+			continue
 		var seconds := 0.0
 		var text: String = d.type
 		match d.type:
 			"walk":
-				plans.append(d.path)
-				if look != null:
-					looks.append([from, look])
+				(out.branch_plans if branch else out.plans).append(d.path)
+				if at.look != null:
+					out.looks.append([at.from, at.look])
 				seconds = Order.path_length(d.path) / Simulation.WALK_SPEED
-				if look != null:
-					face = Order.turn_time(face, d.to, look)[1]
+				if at.look != null:
+					at.face = Order.turn_time(at.face, d.to, at.look)[1]
 				elif d.path.size() >= 2:
 					var seg: Vector3 = d.path[-1] - d.path[-2]
-					face = atan2(seg.z, seg.x)
-				from = d.to
+					at.face = atan2(seg.z, seg.x)
+				at.from = d.to
 			"look":
-				look = d.at
-				looks.append([from, look])
-				var turn := Order.turn_time(face, from, d.at)
-				seconds = turn[0]
-				face = turn[1]
 				text = "turn"
+				at.look = null if d.get("target", 0) == Order.THEM else d.at
+				if at.look != null:
+					out.looks.append([at.from, at.look])
+					var turn := Order.turn_time(at.face, at.from, at.look)
+					seconds = turn[0]
+					at.face = turn[1]
 			"action":
 				seconds = Actions.seconds(d.action)
 				text = d.action
-		ends += seconds
-		tags.append([d.get("to", d.get("at")), ends])
-		steps.append({ text = text, seconds = seconds, ends = ends })
-	return { plans = plans, looks = looks, tags = tags, steps = steps, end = _draft_end() }
+			"wait":
+				seconds = 0.0 if is_inf(d.seconds) else d.seconds
+		at.ends += seconds
+		if d.type != "wait" or not is_inf(d.seconds):
+			d.ends = at.ends
+			d.plus = branch
+			if d.type != "wait":
+				out.tags.append([d.get("to", d.get("at")), at.ends, branch])
+		if not branch:
+			out.steps.append({ text = text, seconds = seconds, ends = at.ends })
 
 
 ## Dev data: unseen characters as ghosts, autopilot switches and the timeline.

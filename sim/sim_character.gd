@@ -23,6 +23,8 @@ var stats := {
 }
 ## Orders run one at a time, front first.
 var queue: Array = []
+## The conditional last unfolded into the queue; its triggers count while watching().
+var watch: IfOrder = null
 ## Hitstun seconds left: nothing new starts until it ends.
 var stun_left := 0.0
 var timer := Simulation.DECISION_TIME
@@ -98,20 +100,92 @@ func idle() -> bool:
 	return queue.is_empty() and not stunned()
 
 
+func watching() -> bool:
+	return watch != null and queue.any(func(o): return watch.running.has(o))
+
+
+## The queue as if no trigger fires: conditionals not started yet replaced by their `otherwise`.
+func planned() -> Array:
+	var out := []
+	for o in queue:
+		if o is IfOrder:
+			out.append_array(o.running)
+		else:
+			out.append(o)
+	return out
+
+
+## Checks the watched triggers against what just happened (see IfOrder.match_branch). The first
+## branch that holds replaces what is left of `otherwise` (a landed action keeps its recovery) and
+## the rest of the queue stays; returns whether one fired. `only`: just branches with this event.
+func fire(sim: Simulation, happened := [], only := "") -> bool:
+	if not watching():
+		return false
+	var found := watch.match_branch(sim, self, happened, only)
+	if found.is_empty():
+		return false
+	var fired := watch
+	var mine := queue.filter(func(o): return fired.running.has(o))
+	var rest := queue.filter(func(o): return not fired.running.has(o))
+	queue = _stop(mine) + fired.fired(found.branch, found.who, found.ago) + rest
+	watch = null
+	move_dir = Vector3.ZERO
+	timer = sim.decision_time
+	sim.emit_event("triggered", self, { trigger = IfOrder.when_text(sim, found.branch.when) }, [id])
+	return true
+
+
+## Cancels orders and returns the ones that keep running: landed actions in recovery.
+func _stop(orders: Array) -> Array:
+	var kept := []
+	for o: Order in orders:
+		if o is ActionOrder and o.recovering():
+			kept.append(o)
+		else:
+			o.cancelled = true
+			o.done = true
+	return kept
+
+
 ## Stops every queued order (an interrupt) and returns them as draft steps, the way a client
-## sends them, so the player can confirm them again. Waits are dropped. A landed action keeps its
-## recovery (an attack only once its impact is resolved).
+## sends them, so the player can confirm them again. Waits outside a conditional are
+## dropped. A landed action keeps its recovery. A conditional being watched comes back with what was left of its `otherwise`.
 func cancel(sim: Simulation) -> Array:
+	var kept := _stop(queue)
+	var out := pending(sim, queue.filter(func(o): return not kept.has(o)))
+	queue = kept
+	watch = null
+	move_dir = Vector3.ZERO
+	timer = sim.decision_time
+	return out
+
+
+## Orders of the queue as draft steps, with a conditional being watched put back together.
+func pending(sim: Simulation, rest: Array, waits := false) -> Array:
+	var out := []
+	if watching():
+		var left := rest.filter(func(o): return watch.running.slice(1).has(o))
+		if waits or not left.is_empty():
+			out.append(_if_step(sim, watch, left))
+		rest = rest.filter(func(o): return not watch.running.has(o))
+	out.append_array(_draft_steps(sim, rest, waits))
+	return out
+
+
+func _if_step(sim: Simulation, o: IfOrder, otherwise: Array) -> Dictionary:
+	return { type = "if", otherwise = _draft_steps(sim, otherwise, true),
+		branches = o.branches.map(func(b): return { when = b.when, steps = _draft_steps(sim, b.orders, true) }) }
+
+
+func _draft_steps(sim: Simulation, orders: Array, waits := false) -> Array:
 	var out := []
 	var look: Variant = null
-	var kept := []
-	for o: Order in queue:
-		if o is ActionOrder and o.landed and (o.struck or o.data().get("kind") != "attack"):
-			kept.append(o)
-			continue
-		o.cancelled = true
-		o.done = true
-		if o is WalkOrder:
+	for o: Order in orders:
+		if o is IfOrder:
+			out.append(_if_step(sim, o, o.otherwise))
+		elif o is WaitOrder and waits:
+			out.append({ type = "wait", seconds = o.left })
+		elif o is WalkOrder:
 			if o.look != null and (typeof(o.look) != typeof(look) or o.look != look):
 				var at: Variant = _look_point(sim, o.look)
 				if at != null:
@@ -130,12 +204,9 @@ func cancel(sim: Simulation) -> Array:
 				step.leave = o.leave.duplicate()
 			if o.object:
 				step.object = o.object
-			elif o.target >= 0:
+			elif o.target != -1:
 				step.target = o.target
 			out.append(step)
-	queue.assign(kept)
-	move_dir = Vector3.ZERO
-	timer = sim.decision_time
 	return out
 
 
@@ -144,7 +215,9 @@ func _look_point(sim: Simulation, look: Variant) -> Variant:
 		return look
 	if look is int and seen.has(look):
 		return sim.characters[look].pos
-	return look_target
+	if look is int and look == Order.THEM:
+		return pos
+	return pos if look_target == null else look_target
 
 
 func _look_step(look: Variant, at: Vector3) -> Dictionary:
@@ -208,7 +281,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 	var plans := []
 	var looks := []
 	var from := pos
-	for o in queue:
+	for o in planned():
 		plans.append(o.plan(self))
 		var look: Variant = o.get("look")
 		if look is int:
@@ -221,7 +294,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 	if stunned():
 		said.push_front("stunned %.1f s" % stun_left)
 	return {
-		hands = hands.duplicate(), pockets = pockets.duplicate(true),
+		orders = pending(sim, queue, true), hands = hands.duplicate(), pockets = pockets.duplicate(true),
 		weight = Items.weight(carried()), weight_limit = weight_limit(),
 		tracking = track_id, steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
 		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
@@ -238,7 +311,7 @@ func steps(sim: Simulation) -> Array:
 	var t := 0.0
 	var from := pos
 	var face := facing
-	for o: Order in queue:
+	for o: Order in planned():
 		if not o.started:
 			t = maxf(t, stun_left)
 		var e: Array = o.estimate(sim, self, from, face)

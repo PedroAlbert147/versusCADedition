@@ -97,5 +97,14 @@ static func passable(objects: Dictionary, changes := {}) -> Array:
 	return out
 
 
+## Changes that open every door: for a conditional's branch, which can't know what is open when it runs.
+static func all_open(objects: Dictionary) -> Dictionary:
+	var out := {}
+	for obj: WorldObject in objects.values():
+		if obj.kind().get("openable", false):
+			out[obj.name] = { open = true }
+	return out
+
+
 func label() -> String:
 	return type

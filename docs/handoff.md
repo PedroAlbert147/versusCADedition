@@ -66,9 +66,9 @@ Updated 2026-12-21 by Claude Code. The sections from "Sources" to "Plan" are the
 - First milestone: a small vertical slice. Two players, one small map, walk, look, open/close, punch, block, loot, simultaneous resolution over the network, one shared clock. If that loop feels like Versus, the rest is content.
 - Test multiplayer with several game windows on one PC before involving friends.
 
-## Status (2026-12-21)
+## Status (2026-12-26)
 
-Built and pushed (latest commit `3c06229`):
+Built:
 
 1. World from map pieces: 3D collision and a navmesh baked from them (`WorldBuilder`, `Nav`).
 2. Debug view: the 3/4 projection, cutaway of upper floors, darkness outside the vision cone.
@@ -82,10 +82,13 @@ Built and pushed (latest commit `3c06229`):
     - looking at a character tracks them, with a 1 s grace when they drop out of view;
     - duration tags show running totals in three palettes (Lava to ice, Ink, Green to red);
     - a dev strip (F1) has collision boxes, unseen characters as ghosts, a timeline of everyone's orders, and autopilot per character through `Brain`, the first stand-in for NPCs. Bruno starts on autopilot.
+7. Step 6 so far: actions as data (doors, punch, kick, block), rolls, tiebreaks, hit and sight interrupts, hitstun, looting and carrying, one queue per character. Conditionals (`IfOrder`): all the first triggers, `and`, `until`, `wait until`; by clicks through `Draft` and `Outline` (not `until` or `wait until`).
+
+Designed, not built: the terminal, object names (objects still use their map node names).
 
 Docs: `docs/design.md` (the game), the Claude Doc "Versus: technical documentation" linked in `CLAUDE.md` (the code), this file (history and next steps).
 
-Test scenes in `tests/`: `controls_test` (reachability and tracking, 14 checks), `perception_test`, `world_test`, `debug_view_test`, `walk_test` (local, no network), `palette_test` (duration palettes side by side), and `net_test` (the main scene).
+Test scenes in `tests/`: `controls_test` (reachability and tracking, 14 checks), `perception_test`, `world_test`, `debug_view_test`, `walk_test` (local, no network), `palette_test` (duration palettes side by side), `combat_test`, `door_test`, `loot_test`, `redraft_test`, `conditional_test`, `draft_test` (conditionals from clicks through a real server), and `net_test` (the main scene).
 
 Working notes:
 
@@ -96,7 +99,6 @@ Working notes:
 
 Open questions, listed in `docs/design.md`:
 
-- How drafts, and erasing them, work with the terminal's conditionals.
 - The tracking grace: its length, whether stats change it, what counts as losing the target.
 - Duration anchors (set by combat timings) and more palette themes.
 - How far the autopilot `Brain` should grow into NPC decision making.
@@ -104,7 +106,7 @@ Open questions, listed in `docs/design.md`:
 
 ## Next steps
 
-1. Step 6, built together: actions (open, close, punch, block, loot) as data in `actions.json`, rolls (d20 + modifier), the tiebreak for actions on the same tick, interrupts, conditionals, and the terminal grammar. Events gain action phases. Discuss the design points one or two at a time before building (the action data schema, what interrupts a queue, how drafts meet conditionals).
+1. Finish step 6 with the terminal (object names, parser, pronouns, `each`, errors, autocomplete). Ask about its open details together before building it.
 2. Then a feature freeze: polish what exists, a UI pass, and a playtest with friends.
 3. Later: the presentation systems (combat camera with shake and zoom, wounds on bodies, near-miss audio cues, parkour feedback), NPCs built on `Brain`, and for release builds: `GameServer.DEV_TOOLS` off and the `MCPRuntime` autoload removed.
 4. Keep `docs/design.md` and the technical doc updated at meaningful steps, with a dated row in the decision log for each decision.

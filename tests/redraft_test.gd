@@ -19,13 +19,13 @@ func _ready() -> void:
 	out.append(["Walk, open, walk come back as the draft", _types(client) == ["walk", "action", "walk"]])
 
 	client.draft.clear()
-	client.draft.append({ type = "look", at = Vector3(9, 0, 9) })
+	client.draft.add({ type = "look", at = Vector3(9, 0, 9) })
 	client._redraft([{ type = "walk", to = Vector3(5, 0, 4) }])
 	out.append(["Cancelled steps go ahead of what was already sketched", _types(client) == ["walk", "look"]])
 
 	client.draft.clear()
 	client._redraft([{ type = "walk", to = Vector3(7, 0, 11) }, { type = "look", at = Vector3(9, 0, 9) }])
-	out.append(["A walk that no longer works ends the draft there", client.draft.is_empty()])
+	out.append(["A walk that no longer works ends the draft there", client.draft.steps.is_empty()])
 
 	var failed := 0
 	for c in out:
@@ -35,4 +35,4 @@ func _ready() -> void:
 
 
 func _types(client: GameClient) -> Array:
-	return client.draft.map(func(d): return d.type)
+	return client.draft.steps.map(func(d): return d.type)

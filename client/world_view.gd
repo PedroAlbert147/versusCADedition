@@ -74,7 +74,7 @@ func _draw_tags(ch: Dictionary) -> void:
 		if step.at != null:
 			Durations.draw_tag(self, project(step.at), step.ends)
 	for tag in draft.get("tags", []):
-		Durations.draw_tag(self, project(tag[0]), tag[1], true)
+		Durations.draw_tag(self, project(tag[0]), tag[1], true, tag[2])
 
 
 ## A character the followed one can't see (dev "show everyone"): an outline and its route.
@@ -149,7 +149,7 @@ func _draw_looks(ch: Dictionary) -> void:
 		_dashed_look(draft.get("end", from), preview, Color(1, 1, 1, 0.3))
 
 
-## Steps sketched but not confirmed: faded white routes and looks.
+## Steps sketched but not confirmed: faded white routes and looks; a conditional's branches dashed.
 func _draw_draft() -> void:
 	var col := Color(1, 1, 1, 0.45)
 	for plan: PackedVector3Array in draft.get("plans", []):
@@ -160,6 +160,11 @@ func _draw_draft() -> void:
 			draw_polyline(line, col, 2.0)
 		if not plan.is_empty():
 			draw_arc(project(plan[-1]), 0.3 * SCALE, 0, TAU, 20, col, 2.0)
+	for plan: PackedVector3Array in draft.get("branch_plans", []):
+		for i in range(1, plan.size()):
+			draw_dashed_line(project(plan[i - 1]), project(plan[i]), col, 1.5, 5.0)
+		if not plan.is_empty():
+			draw_arc(project(plan[-1]), 0.2 * SCALE, 0, TAU, 16, col, 1.5)
 	for pair in draft.get("looks", []):
 		_dashed_look(pair[0], pair[1], Color(1, 0.9, 0.4, 0.4))
 

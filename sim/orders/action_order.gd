@@ -18,6 +18,8 @@ var ended := false
 ## For a swap: item ids to take from the container and to leave in it.
 var take := []
 var leave := []
+## Taken off its roll: the cost of the conditional it belongs to.
+var penalty := 0
 
 
 ## on: an object name, a character id, or null for the actor itself.
@@ -58,12 +60,13 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 		failed = true
 		sim.emit_event("cant_act", ch, { action = action, object = what, why = why })
 		return
-	var began := sim.time - Simulation.TICK
 	var e := { t = began, action = action, object = what, lands = began + Actions.lands(action),
 		ends = began + Actions.seconds(action) }
 	if target >= 0:
 		e.target = target
 	sim.emit_event("acts", ch, e, _audience(sim, ch))
+	if data().get("kind") == "attack":
+		sim.happened.append({ to = target, on = "attacks", who = ch.id, ago = sim.time - began })
 
 
 func _audience(sim: Simulation, ch: SimCharacter) -> Array:
@@ -76,6 +79,7 @@ func _audience(sim: Simulation, ch: SimCharacter) -> Array:
 
 func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 	if failed or ended:
+		spare = dt
 		return true
 	elapsed += dt
 	if not landed and elapsed >= Actions.lands(action) - 0.0001:
@@ -86,6 +90,7 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 			sim.objects[object].set_state(data().get("effects", {}))
 		elif data().get("kind") == "attack":
 			sim.impacts.append([ch, self])
+	spare = maxf(elapsed - Actions.seconds(action), 0.0)
 	return elapsed >= Actions.seconds(action) - 0.0001
 
 
@@ -95,9 +100,16 @@ func guards(type: String) -> bool:
 		and data().get("stops", []).has(type)
 
 
+## Landed, so it keeps its recovery when the queue stops (an attack only once its impact is resolved).
+func recovering() -> bool:
+	return landed and (struck or data().get("kind") != "attack")
+
+
 func describe() -> String:
 	if object:
 		return "%s %s" % [action, object]
+	if target == THEM:
+		return action + " them"
 	if target >= 0:
 		return "%s %s" % [action, target_name]
 	return action
