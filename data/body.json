@@ -1,0 +1,87 @@
+{
+	"blood": 5.0,
+	"collapse_fill": 0.45,
+	"pressure": 93.0,
+	"pulse": 70.0,
+	"max_pulse": 190.0,
+	"faint_pressure": 30.0,
+	"clear_pressure": 65.0,
+	"clot_seconds": 90.0,
+	"clot_flow": 60.0,
+	"clot_reopen": 0.002,
+	"regrow": 0.015,
+	"concussion_fades": 45.0,
+	"adrenaline_fades": 60.0,
+	"bruise_fades": 60.0,
+	"out_below": 0.35,
+	"awake_above": 0.55,
+	"steady_above": 0.8,
+	"brain_lasts": 60.0,
+	"hold_window": 1.5,
+	"hold_slows": 0.5,
+	"bandage": 0.85,
+	"surgery": 0.95,
+	"fluids": 0.75,
+	"severe_flow": 300.0,
+	"spots": {
+		"head": { "x": [-0.08, 0.08], "h": [1.48, 1.7] },
+		"torso": { "x": [-0.16, 0.16], "h": [0.95, 1.4] },
+		"arm": { "x": [0.22, 0.27], "h": [0.85, 1.35] },
+		"leg": { "x": [0.05, 0.13], "h": [0.15, 0.85] }
+	},
+	"looks": {
+		"blunt": ["a sore spot", "a bruise", "a bad bruise", "a badly swollen bruise"],
+		"cut": ["a scratch", "a shallow cut", "a deep cut", "a gaping wound"]
+	},
+	"harm": {
+		"blunt": {
+			"head": [
+				{ "name": "bruised face", "weight": 72, "look": 1, "daze": 0.17 },
+				{ "name": "split brow", "weight": 20, "look": 1, "daze": 0.17, "flow": 25 },
+				{ "name": "broken nose", "weight": 6, "look": 2, "daze": 0.25, "flow": 40, "grave": true },
+				{ "name": "cracked skull with bleeding inside", "weight": 0.7, "look": 2, "daze": 0.75, "swelling": 0.15, "grave": true }
+			],
+			"torso": [
+				{ "name": "bruised ribs", "weight": 85, "look": 1 },
+				{ "name": "cracked rib", "weight": 13, "look": 2, "grave": true },
+				{ "name": "torn spleen", "weight": 0.7, "look": 2, "flow": 300, "internal": true, "grave": true }
+			],
+			"arm": [
+				{ "name": "bruised arm", "weight": 92, "look": 1, "loss": 0.1, "fades": true },
+				{ "name": "sprained wrist", "weight": 7, "look": 2, "loss": 0.3, "grave": true },
+				{ "name": "broken forearm", "weight": 1, "look": 3, "loss": 0.7, "grave": true }
+			],
+			"leg": [
+				{ "name": "bruised thigh", "weight": 90, "look": 1, "loss": 0.12, "fades": true },
+				{ "name": "sprained knee", "weight": 9, "look": 2, "loss": 0.35, "grave": true },
+				{ "name": "broken shin", "weight": 1, "look": 3, "loss": 0.8, "grave": true }
+			]
+		},
+		"cut": {
+			"head": [
+				{ "name": "slashed face", "weight": 72, "look": 1, "flow": 60 },
+				{ "name": "cut neck vein", "weight": 20, "look": 2, "flow": 400, "grave": true },
+				{ "name": "cut neck artery", "weight": 8, "look": 3, "flow": 1000, "grave": true }
+			],
+			"torso": [
+				{ "name": "shallow cut across the body", "weight": 40, "look": 1, "flow": 40 },
+				{ "name": "deep muscle cut", "weight": 25, "look": 2, "flow": 120 },
+				{ "name": "punctured bowel", "weight": 12, "look": 2, "flow": 150, "internal": true, "side": "front", "grave": true },
+				{ "name": "punctured liver", "weight": 11, "look": 2, "flow": 450, "internal": true, "side": "front", "grave": true },
+				{ "name": "punctured kidney", "weight": 14, "look": 2, "flow": 350, "internal": true, "side": "back", "grave": true },
+				{ "name": "punctured lung", "weight": 9, "look": 2, "flow": 200, "internal": true, "grave": true },
+				{ "name": "stab wound to the heart", "weight": 3, "look": 3, "flow": 3000, "internal": true, "heart": 0.35, "side": "front", "grave": true }
+			],
+			"arm": [
+				{ "name": "shallow arm cut", "weight": 60, "look": 1, "flow": 30, "loss": 0.05 },
+				{ "name": "cut arm vein", "weight": 32, "look": 2, "flow": 150, "loss": 0.3 },
+				{ "name": "cut arm artery", "weight": 8, "look": 3, "flow": 600, "loss": 0.4, "grave": true }
+			],
+			"leg": [
+				{ "name": "shallow leg cut", "weight": 48, "look": 1, "flow": 40, "loss": 0.08 },
+				{ "name": "cut thigh vein", "weight": 38, "look": 2, "flow": 350, "loss": 0.3 },
+				{ "name": "cut thigh artery", "weight": 14, "look": 3, "flow": 1000, "loss": 0.4, "grave": true }
+			]
+		}
+	}
+}

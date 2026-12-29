@@ -21,6 +21,10 @@ func _ready() -> void:
 	for o in OPTIONS:
 		var b := _button(o[1], o[2])
 		b.toggled.connect(func(on): changed.emit(o[0], on))
+	for once in [["report", "Autopsy", "The medical report of everyone"], ["give", "Supplies", "Put a bandage, a medic kit and a knife on this character"]]:
+		var b := _button(once[1], once[2])
+		b.toggle_mode = false
+		b.pressed.connect(func(): changed.emit(once[0], true))
 	var colours := _button("Colours: " + Durations.palette, "Duration colours: click for the next palette")
 	colours.toggle_mode = false
 	colours.pressed.connect(func():

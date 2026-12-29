@@ -44,14 +44,14 @@ func plan(ch: SimCharacter) -> PackedVector3Array:
 
 
 func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
-	var budget := Simulation.WALK_SPEED * dt
+	var budget := ch.speed() * dt
 	while budget > 0.0001 and next < path.size():
 		var to := path[next]
 		var move := minf(budget, ch.pos.distance_to(to))
 		var pos := ch.pos.move_toward(to, move)
 		if sim.blocked(ch, pos) or sim.door_between(ch.pos, pos):
 			sim.emit_event("blocked", ch)
-			spare = budget / Simulation.WALK_SPEED
+			spare = budget / ch.speed()
 			return true
 		ch.move_dir = pos - ch.pos
 		ch.pos = pos
@@ -60,7 +60,7 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 			next += 1
 	if next >= path.size():
 		ch.move_dir = Vector3.ZERO
-		spare = budget / Simulation.WALK_SPEED
+		spare = budget / ch.speed()
 		if path.size() >= 2:
 			sim.emit_event("arrive", ch)
 		return true
@@ -82,4 +82,4 @@ func estimate(sim: Simulation, ch: SimCharacter, from: Vector3, facing: float) -
 	elif route.size() >= 2:
 		var d := route[-1] - route[-2]
 		end_facing = atan2(d.z, d.x)
-	return [Order.path_length(route) / Simulation.WALK_SPEED, target, end_facing]
+	return [Order.path_length(route) / ch.speed(), target, end_facing]

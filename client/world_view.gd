@@ -31,6 +31,8 @@ var preview: Variant = null
 var ghosts: Array[Dictionary] = []
 var show_collision := false
 var nav_polys: Array[PackedVector3Array] = []
+## Drops of blood found on the floor.
+var blood: Array[Vector3] = []
 var _holes := {}
 var _shader := ShaderMaterial.new()
 
@@ -61,6 +63,9 @@ func _draw() -> void:
 			for v in fp:
 				front = maxf(front, v.y)
 			items.append([p.base, front, p, fp, _faces(p, fp)])
+	for drop in blood:
+		if drop.y < limit:
+			items.append([drop.y + 0.01, drop.z, drop])
 	for ch in characters:
 		if ch.pos.y < limit and (ch.id == f.id or f.seen.has(ch.id)):
 			items.append([ch.pos.y, ch.pos.z, ch])
@@ -69,6 +74,8 @@ func _draw() -> void:
 	for it in items:
 		if it[2] is Piece:
 			_draw_piece(it[2], it[3], it[4])
+		elif it[2] is Vector3:
+			draw_circle(project(it[2]), 2.5, Color(0.45, 0.05, 0.05))
 		else:
 			_draw_character(it[2])
 	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
@@ -346,14 +353,46 @@ func _poly(points: Array) -> PackedVector2Array:
 	return out
 
 
+## A point of a character's body: metres right of its middle, up from the feet and forward. Someone
+## down lies face up, head the way they faced.
+static func body_point(ch: Dictionary, right: float, up: float, forward := 0.0) -> Vector3:
+	var ahead := Vector3(cos(ch.facing), 0, sin(ch.facing))
+	var across := Vector3(-ahead.z, 0, ahead.x)
+	if ch.get("down", false):
+		return ch.pos + ahead * (up - 0.85) + across * right + Vector3(0, 0.15 + maxf(forward, 0.0), 0)
+	return ch.pos + across * right + ahead * forward + Vector3(0, up, 0)
+
+
+## Wounds where they landed, on the side of the body that faces the viewer: red cuts, wider the more
+## they bleed, purple bruises, white bandages.
+func _draw_marks(ch: Dictionary) -> void:
+	for m in ch.get("marks", []):
+		var hidden: bool = m.back if ch.down else sin(ch.facing) * (-1.0 if m.back else 1.0) < -0.3
+		if hidden:
+			continue
+		var at := project(body_point(ch, m.x, m.h, -0.1 if m.back else 0.1))
+		var col := Color(0.45, 0.2, 0.5) if m.kind == "blunt" else Color(0.75, 0.05, 0.05)
+		draw_line(at - Vector2(3, 1.5), at + Vector2(3, -1.5), col, 2.0)
+		if m.bandaged:
+			draw_rect(Rect2(at - Vector2(4, 2.5), Vector2(8, 5)), Color(0.95, 0.95, 0.9))
+		elif m.bleeds > 0:
+			draw_line(at, at + Vector2(0, 3 + 4 * m.bleeds), Color(0.7, 0.03, 0.03), m.bleeds)
+
+
 func _draw_character(ch: Dictionary) -> void:
-	var feet := project(ch.pos)
-	var head := project(ch.pos + Vector3(0, 1.7, 0))
-	draw_circle(feet, 0.3 * SCALE, Color(0, 0, 0, 0.35))
+	var feet := project(body_point(ch, 0.0, 0.0))
+	var head := project(body_point(ch, 0.0, 1.7))
+	if not ch.get("down", false):
+		draw_circle(feet, 0.3 * SCALE, Color(0, 0, 0, 0.35))
 	draw_line(feet, head, Color(0.55, 0.55, 0.55), 0.45 * SCALE)
 	draw_circle(head, 0.16 * SCALE, Color(0.68, 0.68, 0.68))
+	_draw_marks(ch)
 	var dir := Vector2.from_angle(ch.facing)
-	draw_line(feet, project(ch.pos + Vector3(dir.x, 0, dir.y) * 0.8), ch.color, 3.0)
+	if not ch.get("down", false):
+		draw_line(feet, project(ch.pos + Vector3(dir.x, 0, dir.y) * 0.8), ch.color, 3.0)
+	if ch.get("holding", ""):
+		var hand := project(body_point(ch, 0.25, 0.9, 0.2))
+		draw_line(hand, hand + Vector2(5, -6), Color(0.9, 0.95, 1.0), 2.5)
 	draw_string(ThemeDB.fallback_font, head + Vector2(-50, -12), ch.name, HORIZONTAL_ALIGNMENT_CENTER, 100, 14, ch.color)
 
 

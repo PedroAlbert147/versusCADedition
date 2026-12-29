@@ -3,6 +3,8 @@ class_name Actions
 ## Actions are data (data/actions.json): what they act on (an object, a character or the actor),
 ## how close, what the target must be (requires) and what changes (effects), plus timing from the
 ## tabletop rules: cost is the whole time and priority how soon it lands (5 priority = 1 cost).
+## An attack has where it lands (aims, odds by body part) and how hard (force), both different on a
+## target on the ground (down). `needs`: something in the hands with a property, or a carried item.
 
 const COST_SECONDS := 1.0
 const PRIORITY_SECONDS := 0.2
@@ -22,6 +24,10 @@ static func all() -> Dictionary:
 	if _data.is_empty():
 		_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/actions.json"))
 	return _data
+
+
+static func acts_on(action: String, what: String) -> bool:
+	return all()[action].on.has(what)
 
 
 static func seconds(action: String) -> float:
@@ -85,12 +91,22 @@ static func can_order(action: String, from: Vector3, to: Vector3) -> bool:
 	return reaches(action, from, to, LEEWAY + ORDER_SLACK)
 
 
+## What someone holding `hands` and carrying `items` misses for an action, or "".
+static func lacks(action: String, hands: Dictionary, items: Array) -> String:
+	var needs: Dictionary = all()[action].get("needs", {})
+	if needs.has("hand") and (hands.is_empty() or needs.hand and not Items.info(hands).has(needs.hand)):
+		return "no %s in hand" % (needs.hand if needs.hand else "item")
+	if needs.has("item") and not items.any(func(i): return i.type == needs.item):
+		return "no " + Items.all().items[needs.item].label.to_lower()
+	return ""
+
+
 ## Actions on an object that fit these properties and reach it from a position; `anywhere`: every one
 ## that could fit, for a conditional's branch.
 static func available(obj: WorldObject, props: Dictionary, pos: Vector3, anywhere := false) -> Array[String]:
 	var out: Array[String] = []
 	for a in all():
-		if all()[a].get("on") == "object" and (could_fit(a, obj) if anywhere else fits(a, props) and in_reach(a, obj, pos)):
+		if acts_on(a, "object") and (could_fit(a, obj) if anywhere else fits(a, props) and in_reach(a, obj, pos)):
 			out.append(a)
 	return out
 
@@ -99,7 +115,7 @@ static func available(obj: WorldObject, props: Dictionary, pos: Vector3, anywher
 static func on_character(from: Vector3, target: Vector3, anywhere := false) -> Array[String]:
 	var out: Array[String] = []
 	for a in all():
-		if all()[a].get("on") == "character" and (anywhere or can_order(a, from, target)):
+		if acts_on(a, "character") and (anywhere or can_order(a, from, target)):
 			out.append(a)
 	return out
 
@@ -107,6 +123,6 @@ static func on_character(from: Vector3, target: Vector3, anywhere := false) -> A
 static func on_self() -> Array[String]:
 	var out: Array[String] = []
 	for a in all():
-		if all()[a].get("on") == "self":
+		if acts_on(a, "self"):
 			out.append(a)
 	return out

@@ -1,8 +1,6 @@
 class_name SimCharacter
 extends RefCounted
 
-const BODY_PARTS := ["left leg", "right leg", "left arm", "right arm", "torso", "head"]
-
 var id: int
 var name: String
 var color: Color
@@ -32,8 +30,13 @@ var seen: Array[int] = []
 var heard := {}
 var step_clock := 0.0
 var brain: Brain
-## Damage per body part.
-var wounds := {}
+var body := Body.new()
+## On the ground: unconscious, dead or getting up.
+var down := false
+## Whom this character has checked closely, and how old the body was then (id: seconds).
+var checked := {}
+## External blood lost since the last drop on the floor, in litres.
+var dripped := 0.0
 ## A player setting: seeing someone not seen lately interrupts the queue.
 var stop_on_sight := true
 ## When each character was last seen (id: time).
@@ -91,13 +94,28 @@ func remove(id: int) -> Dictionary:
 	return {}
 
 
+func speed() -> float:
+	return Simulation.WALK_SPEED * snappedf(body.walking(), 0.05)
+
+
+## Degrees; sight narrows as consciousness goes.
+func fov() -> float:
+	return 30.0 * stats.perception * snappedf(lerpf(0.4, 1.0, body.vigor()), 0.05)
+
+
+## How much longer than usual actions take, in tenths so they still end on ticks.
+func slowness() -> float:
+	return snappedf(1.0 + 0.6 * (1.0 - body.vigor()), 0.1)
+
+
 func stunned() -> bool:
 	return stun_left > 0.0001
 
 
-## Nothing to run; a stunned character isn't asked yet (they can still premove).
+## Nothing to run; a stunned character isn't asked yet (they can still premove), and nobody waits for
+## an unconscious or dead one.
 func idle() -> bool:
-	return queue.is_empty() and not stunned()
+	return queue.is_empty() and not stunned() and body.awake
 
 
 func watching() -> bool:
@@ -229,6 +247,8 @@ func _draft_steps(sim: Simulation, orders: Array, waits := false) -> Array:
 			if o.action == "swap":
 				step.take = o.take.duplicate()
 				step.leave = o.leave.duplicate()
+			if o.item >= 0:
+				step.item = o.item
 			if o.object:
 				step.object = o.object
 			elif o.target != -1:
@@ -319,14 +339,20 @@ func snapshot(sim: Simulation) -> Dictionary:
 			from = o.target
 	var said: Array = queue.map(func(o): return o.describe())
 	if stunned():
-		said.push_front("stunned %.1f s" % stun_left)
+		said.push_front(_stun_text())
 	return {
 		orders = pending(sim, queue, true), endless = waiting_endlessly(), hands = hands.duplicate(), pockets = pockets.duplicate(true),
 		weight = Items.weight(carried()), weight_limit = weight_limit(),
-		tracking = track_id, steps = steps(sim), autopilot = brain != null, wounds = wounds.duplicate(), stop_on_sight = stop_on_sight,
-		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = 30.0 * stats.perception, color = color,
+		tracking = track_id, steps = steps(sim), autopilot = brain != null, stop_on_sight = stop_on_sight,
+		id = id, name = name, pos = pos, seen = seen.duplicate(), facing = facing, fov = fov(), color = color,
+		speed = speed(), slow = slowness(), down = down, holding = hands.get("type", ""), marks = Signs.marks(self, self) if body.awake else [],
+		feelings = Signs.feelings(body) if body.awake else [], out = null if body.awake else body.senses(),
 		plans = plans, looks = looks, queue = ", then ".join(said) if said else "nothing",
 	}
+
+
+func _stun_text() -> String:
+	return "%s %.1f s" % ["getting up" if down else "stunned", stun_left]
 
 
 ## The stun, then every queued order, with its estimated seconds, when it ends counted from now,
@@ -334,7 +360,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 func steps(sim: Simulation) -> Array:
 	var out := []
 	if stunned():
-		out.append({ text = "stunned %.1f s" % stun_left, seconds = stun_left, ends = stun_left, at = null })
+		out.append({ text = _stun_text(), seconds = stun_left, ends = stun_left, at = null })
 	var t := 0.0
 	var from := pos
 	var face := facing
@@ -365,5 +391,6 @@ func steps(sim: Simulation) -> Array:
 
 
 ## What another character may know when it sees this one.
-func public_snapshot() -> Dictionary:
-	return { id = id, name = name, pos = pos, facing = facing, color = color }
+func public_snapshot(viewer: SimCharacter) -> Dictionary:
+	return { id = id, name = name, pos = pos, facing = facing, color = color, down = down,
+		marks = Signs.marks(viewer, self), outside = Signs.outside(self), holding = hands.get("type", "") }

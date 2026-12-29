@@ -82,10 +82,10 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 
 ## The first branch that holds, with the events that just happened ([{ on, who, ago }]), as
 ## { branch, who, ago }; empty if none does. `someone` is one person for the whole branch: whoever
-## did the event, else the nearest in view. Without `someone`, `who` is the last one named.
+## did the event, else the nearest in view who isn't on the ground. Without `someone`, `who` is the last one named.
 ## `only`: skip branches without this event.
 func match_branch(sim: Simulation, ch: SimCharacter, happened: Array, only := "") -> Dictionary:
-	var near := ch.seen.duplicate()
+	var near := ch.seen.filter(func(id): return not sim.characters[id].down)
 	near.sort_custom(func(a, b): return ch.pos.distance_to(sim.characters[a].pos) < ch.pos.distance_to(sim.characters[b].pos))
 	for b in branches:
 		var event := {}

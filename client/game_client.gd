@@ -13,6 +13,7 @@ const WAITS := [0.2, 0.5, 1.0, 2.0]
 const REACH_MARGIN := 0.05
 ## Walking to an object stops this far from it.
 const BESIDE := 0.45
+const CHECK_SHOWN := 20.0
 
 var peer := ENetMultiplayerPeer.new()
 var view := DebugView.new()
@@ -37,6 +38,8 @@ var commands := Commands.new(self)
 ## The match clock as the client estimates it between updates, for fight timings.
 var clock := 0.0
 var _shown := {}
+## The last check or report: [text, match time it goes].
+var checkup := ["", 0.0]
 
 
 func connect_to(address: String, port := GameServer.PORT) -> Error:
@@ -57,6 +60,7 @@ func connect_to(address: String, port := GameServer.PORT) -> Error:
 	view.outline.section_clicked.connect(func(i): draft.cursor = i)
 	view.dev.changed.connect(_on_dev)
 	view.sight_button.toggled.connect(func(on): send({ type = "settings", stop_on_sight = on }))
+	view.out.held_on.connect(func(): send({ type = "hold_on" }))
 	view.dev.autopilot.connect(func(id, on): send({ type = "dev", autopilot = id, on = on }))
 	return peer.create_client(address, port)
 
@@ -70,7 +74,13 @@ func _on_target(target: Dictionary, screen: Vector2) -> void:
 	var entries := []
 	for a in Actions.on_self():
 		var action: String = a
-		entries.append([Actions.all()[a].label, func(): draft.add({ type = "action", action = action, at = _draft_end() })])
+		if lacks(action) == "":
+			entries.append([Actions.all()[a].label + (" yourself" if Actions.acts_on(a, "character") else ""),
+				func(): draft.add({ type = "action", action = action, at = _draft_end() })])
+	for item in carried():
+		if Items.info(item).has("blade") and item != hands():
+			entries.append(["Draw %s" % Items.label(item).to_lower(),
+				func(): draft.add({ type = "action", action = "draw", item = item.id, at = _draft_end() })])
 	if not entries.is_empty():
 		view.show_menu(screen, entries)
 
@@ -86,6 +96,8 @@ func _person_menu(id: int, who: String, at: Variant, screen: Vector2) -> void:
 			entries.append(["Walk into reach of %s" % who, func(): _draft_walk(stop)])
 	for a in Actions.on_character(_draft_end(), spot, _unchecked()):
 		var action: String = a
+		if lacks(action):
+			continue
 		entries.append(["%s %s" % [Actions.all()[a].label, who],
 			func(): draft.add({ type = "action", action = action, target = id, at = _draft_end() })])
 	view.show_menu(screen, entries)
@@ -195,6 +207,12 @@ func _on_dev(option: String, on: bool) -> void:
 	match option:
 		"collision":
 			view.world.show_collision = on
+		"report", "give":
+			if option == "report" and is_inf(checkup[1]):
+				checkup = ["", 0.0]
+			else:
+				send({ "type": "dev", option: true })
+			return
 		"see_all":
 			show_ghosts = on
 		"timeline":
@@ -257,6 +275,24 @@ func carried() -> Array:
 	for p in state.me.pockets:
 		out.append_array(p.items)
 	return out
+
+
+## What will be in the hands when the draft ends, as far as draws and stows go.
+func hands() -> Dictionary:
+	var out: Dictionary = state.me.hands
+	for st in state.me.orders + draft.before():
+		if st.type == "action" and st.action == "stow":
+			out = {}
+		elif st.type == "action" and st.action == "draw":
+			for item in carried():
+				if item.id == st.item:
+					out = item
+	return out
+
+
+## What the player will miss for an action when the draft ends, or "".
+func lacks(action: String) -> String:
+	return Actions.lacks(action, hands(), carried())
 
 
 ## The height of the floor the character is on.
@@ -456,8 +492,12 @@ func _handle(msg: Dictionary) -> void:
 				_bake()
 		"roster":
 			roster = msg.roster
+		"report":
+			checkup = [msg.text, INF]
 		"state":
 			state = msg
+			view.world.blood.append_array(msg.blood)
+			view.out.senses = msg.me.out
 			clock = clampf(clock, msg.t - 0.05, msg.t + 0.1)
 			view.fight.me = me_id
 			for object_name in msg.get("objects", {}):
@@ -482,6 +522,10 @@ func _handle(msg: Dictionary) -> void:
 				var col: Color = roster[e.actor].color if roster.has(e.actor) else Color.WHITE
 				var text := EventText.text(e, roster)
 				print("[%.1f s] %s's client: %s" % [e.t, EventText.name_of(me_id, roster), text])
+				if e.kind == "checked":
+					checkup = ["%s, checked: %s" % [EventText.name_of(e.target, roster), "; ".join(e.found)], e.t + CHECK_SHOWN]
+				if e.kind == "hears" and state.me.out != null:
+					view.out.hear(e.sound, WorldView.project(e.pos - state.me.pos).angle())
 				if not view.fight.add(e, roster):
 					view.say(e.pos, text, col)
 
@@ -530,18 +574,29 @@ func _update_view(delta: float) -> void:
 	view.world.draft = dv
 	_update_dev(seen, dv.get("steps", []))
 	view.outline.update(state.me.orders, draft, roster, state.me.endless)
-	var hurt := []
-	for part in state.me.wounds:
-		hurt.append("%s %d" % [part, state.me.wounds[part]])
+	_show_condition()
 	var carrying := []
 	if not state.me.hands.is_empty():
 		carrying.append("%s in hand" % Items.label(state.me.hands))
 	for p in state.me.pockets:
 		for item in p.items:
 			carrying.append("%s (%s)" % [Items.label(item), p.name])
-	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nWounds: %s\nCarrying %.1f/%.0f kg: %s" % [
-		state.t, waiting if waiting else "nobody", ", ".join(hurt) if hurt else "none",
+	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nCarrying %.1f/%.0f kg: %s" % [
+		state.t, waiting if waiting else "nobody",
 		state.me.weight, state.me.weight_limit, ", ".join(carrying) if carrying else "nothing"]
+
+
+## Signs in words, until the art shows them.
+func _show_condition() -> void:
+	var lines := []
+	for c in [state.me] + state.others:
+		var signs: Array = c.get("feelings", c.get("outside", [])) + c.marks.map(Signs.text)
+		if signs:
+			lines.append("%s: %s" % [Outline.person(c.id, roster, -2, ""), "; ".join(signs)])
+	if checkup[0] and state.t < checkup[1]:
+		lines.append("[color=#cde]%s[/color]" % checkup[0])
+	view.condition.visible = not lines.is_empty()
+	view.condition.text = "\n".join(lines)
 
 
 ## The draft as the view draws it: routes, looks from the waypoint where each one sits, and tags
@@ -584,7 +639,7 @@ func _sketch(steps: Array, at: Dictionary, out: Dictionary, branch: bool) -> voi
 				(out.branch_plans if branch else out.plans).append(d.path)
 				if at.look != null:
 					out.looks.append([at.from, at.look])
-				seconds = Order.path_length(d.path) / Simulation.WALK_SPEED
+				seconds = Order.path_length(d.path) / state.me.speed
 				if at.look != null:
 					at.face = Order.turn_time(at.face, d.to, at.look)[1]
 				elif d.path.size() >= 2:
@@ -600,7 +655,9 @@ func _sketch(steps: Array, at: Dictionary, out: Dictionary, branch: bool) -> voi
 					seconds = turn[0]
 					at.face = turn[1]
 			"action":
-				seconds = Actions.seconds(d.action)
+				seconds = Actions.seconds(d.action) * state.me.slow
+				if not (d.has("target") or d.has("object")):
+					seconds *= Actions.all()[d.action].get("self_slow", 1.0)
 				text = d.action
 			"wait":
 				seconds = 0.0 if is_inf(d.seconds) else d.seconds

@@ -163,11 +163,14 @@ static func step_text(st: Dictionary, roster: Dictionary, branch := -2) -> Strin
 			return "look at " + _named(st, st.at, roster)
 		"wait": return "wait" if is_inf(st.seconds) else "wait %.1f s" % st.seconds
 		"action":
+			if st.has("item"):
+				return "%s %s" % [st.action, items.get(st.item, "item").to_lower()]
 			if st.has("target"):
 				return "%s %s" % [st.action, person(st.target, roster, branch, "them")]
 			if st.action == "swap":
 				return _swap_text(st)
-			return "%s %s" % [st.action, labels.get(st.object, st.object)] if st.has("object") else st.action
+			return "%s %s" % [st.action, labels.get(st.object, st.object)] if st.has("object") else \
+				st.action + (" yourself" if Actions.acts_on(st.action, "character") else "")
 	return st.type
 
 

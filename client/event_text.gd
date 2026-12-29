@@ -22,7 +22,7 @@ static func text(e: Dictionary, roster: Dictionary) -> String:
 		"attack":
 			var whom := name_of(e.target, roster)
 			match e.result:
-				"hit": return "%s's %s hits %s: %s, %d (%d)" % [who, e.action, whom, e.part, e.damage, e.attack]
+				"hit": return "%s's %s hits %s: %s (%d)" % [who, e.action, whom, e.part, e.attack]
 				"blocked": return "%s %s %s's %s (%d vs %d)" % [whom, e.defended_with + "s", who, e.action, e.defence, e.attack]
 				"missed": return "%s's %s misses %s (natural 1)" % [who, e.action, whom]
 			return "%s's %s: %s out of reach" % [who, e.action, whom]
@@ -37,8 +37,19 @@ static func text(e: Dictionary, roster: Dictionary) -> String:
 			if e.no_room: parts.append("no room for " + ", ".join(e.no_room))
 			if e.missing: parts.append("%d gone" % e.missing.size())
 			return "%s %s" % [who, "; ".join(parts) if parts else "changes nothing"]
+		"collapses": return "%s collapses" % who
+		"wakes": return "%s comes round" % who
+		"checked": return "%s checks %s: %s" % [who, _whom(e, roster), "; ".join(e.found)]
+		"bandaged": return "%s bandages %s: %s" % [who, _whom(e, roster), e.part if e.part else "nothing to bandage"]
+		"treated":
+			var how: String = "nothing to treat" if not e.has("worked") else e.part + (", it holds" if e.worked else ", it got worse")
+			return "%s treats %s: %s" % [who, _whom(e, roster), how]
 		"hears": return "%s hears %s%s" % [who, e.sound, " (muffled)" if e.muffled else ""]
 	return "%s: %s" % [who, e.kind]
+
+
+static func _whom(e: Dictionary, roster: Dictionary) -> String:
+	return "themselves" if e.target == e.actor else name_of(e.target, roster)
 
 
 static func name_of(id: int, roster: Dictionary) -> String:

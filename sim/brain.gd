@@ -3,7 +3,7 @@ extends RefCounted
 
 ## A primitive decision maker for a character no player controls: autopilot now, NPCs later.
 ## Asked only when its character runs out of orders, and gives orders like a player would.
-## Sees someone: tracks the nearest, walks up to them and punches when in reach. Otherwise wanders
+## Sees someone standing: tracks the nearest, walks up to them and punches when in reach. Otherwise wanders
 ## and glances around.
 
 const WANDER := 8.0
@@ -14,6 +14,8 @@ func think(sim: Simulation, ch: SimCharacter) -> Array[Order]:
 	var target: SimCharacter = null
 	for id in ch.seen:
 		var c := sim.characters[id]
+		if c.down:
+			continue
 		if target == null or c.pos.distance_to(ch.pos) < target.pos.distance_to(ch.pos):
 			target = c
 	if target:

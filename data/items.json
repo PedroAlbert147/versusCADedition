@@ -13,7 +13,7 @@
 		"bat": { "label": "Bat", "size": "large", "weight": 1.0, "tier": "uncommon" },
 		"bear_trap": { "label": "Bear trap", "size": "large", "weight": 5.0, "tier": "uncommon" },
 		"flashlight": { "label": "Flashlight", "size": "medium", "weight": 0.4, "tier": "uncommon" },
-		"knife": { "label": "Knife", "size": "small", "weight": 0.2, "tier": "uncommon" },
+		"knife": { "label": "Knife", "blade": true, "size": "small", "weight": 0.2, "tier": "uncommon" },
 		"lock": { "label": "Lock", "size": "small", "weight": 0.3, "tier": "uncommon" },
 		"painkiller": { "label": "Painkiller", "size": "tiny", "weight": 0.05, "tier": "uncommon" },
 		"pistol_ammo": { "label": "Pistol round", "size": "tiny", "weight": 0.02, "tier": "uncommon" },

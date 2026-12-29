@@ -178,7 +178,24 @@ Each character runs one queue of orders, one at a time (2026-12-21) if one ends,
   - Stat modifier = stat − 4.
 - **Timing from the tabletop rules:** an action's cost is its whole duration and its priority is how soon it lands (5 priority = 1 cost). 1 cost = 1 s, so 1 priority = 0.2 s: a punch (priority 1) lands at 0.2 s and ends at 1 s; a kick (priority 2) lands at 0.4 s; a door moves at 0.4 s. Placeholders, in `data/actions.json`.
 - **Block is a window:** the guard is up from when it lands (0.2 s) until it ends (1 s). An attack whose impact falls inside the window, from an attacker the defender sees, becomes a Versus roll (block DL +2; the defender wins ties). A block raised too early or too late misses, so reading the timing is the skill. Impacts resolve after everything else that lands on the same tick, so a guard going up on the impact tick counts: an exact tick match is a tie, and the defender wins.
-- **Uncontested attacks** follow the rulebook's rule of one: only a natural 1 misses. A hit wounds a random body part (d6: legs, arms, torso, head) by the attack's damage. Pain, effects of wounds and death come later.
+- **Uncontested attacks** follow the rulebook's rule of one: only a natural 1 misses. A hit wounds a random body part (d6: legs, arms, torso, head) by the attack's damage. Replaced by the injury model below.
+- **Injuries instead of health (2026-12-29, first version built):** no health points, which were the tabletop's easy way out. The model is a hurt hero in a film: clearly severe hits do what you expect, light ones don't kill out of nowhere, and the middle is uncertain, so any fight is tense. A bit of simulation is worth a small cost in game mechanics.
+  - Each hit makes an injury: spot on the body, kind (blunt, cut, bullet), severity, direction. The server alone knows the truth.
+  - Injuries feed hidden states: daze (blows, mostly to the head: passing out, then waking up alone), blood loss (cuts, bullets: weakness, passing out, death without treatment), vital damage (severe head or torso injuries: death on the spot). Limbs lose function (limp, weaker hits). So a character can die outright, pass out and recover, or pass out and die untreated.
+  - Players only get signs, about themselves and about others: limping, a blood trail, breathing, blurred sight. Signs are usually right, sometimes one step off, never wildly wrong; they get clearer once the fight calms down or by spending time checking. The client is never sent the true severity.
+  - Where a hit lands comes from the move and the situation (side, pose), with some chance. No aiming at body parts: choosing the move is the aiming, and a subsystem would add complexity and balance problems.
+  - Injuries are part of the show: later drawn on the sprite where they landed (not only pre-drawn hurt sprites), with a very slight screen shake and sound. The first version uses placeholders and will be overhauled with the art.
+  - **A simulated body decides the outcome (Pedro, 2026-12-29), not tables of odds or timers:** blood volume, heart rate, blood pressure, clotting per wound, concussion and pressure inside the skull run in the background. Passing out, waking up and dying are what happens when the brain gets too little blood or too hard a knock. Chance only decides what a hit damages (which vessel or organ, how deep). A quick prototype gave believable, playable times (untreated thigh artery: out at about 2 min, dead at 3.5; five quick punches to the head: out for about 20 s).
+  - The end-of-match reveal reads like a medical or autopsy report: wounds, blood lost, what happened when, cause of death.
+  - Knife attacks (`stab`) are in the first version; a bandage presses on one's own or someone else's wound. Nobody can tell dead from unconscious at a glance: it takes getting close and checking (`check`, about 2 s, also on oneself).
+  - An unconscious player gets a dark screen, muffled sounds from the side they come from, their own real heartbeat, and blurred glimpses when close to waking. Only someone close to death gets a "Hold on" button, which buys time (about a minute more); a regular knockout never shows it. Orders given meanwhile wait until they wake; waking takes 2 s to stand.
+  - Treatment: a bandage (4 s, used up) presses on the worst open wound; it does nothing for bleeding inside, whose only clue is getting worse. A medic kit (10 s, 15 s on oneself, used up) treats the worst wound of any kind and replaces some blood. Severe wounds treated on oneself work about 1 time in 5, and a failure makes the wound worse. Intellect moves the odds a little and makes signs clearer; a diagnosis skill for high Intellect comes later.
+  - A knife must be drawn to stab (`draw`, `stow`, 1 s each); everyone in view sees it in the hand. A block stops a stab like any melee attack (placeholder: no cut on the arms).
+  - `someone` in a conditional never means a person on the ground. Bodies on the ground don't block the way. Blood drips on the floor and stays as a trail.
+  - Numbers, all placeholders, are in `data/body.json` (the body and what each hit can damage) and `data/actions.json` (where each move lands and how hard). `tests/body_test` prints the course of typical injuries, to judge changes.
+  - The match goes on whatever happens, even with everyone dead; the dead no longer affect it (nobody waits for their orders). The real end condition is more complicated and out of scope for now.
+  - Luck (the attacker's against the target's) tilts how serious the damage is; Force hits harder and Durability resists being dazed.
+- **Pain is separate from damage (2026-12-29):** its purpose is to reward several good reads in a row with a free hit. The rulebook tied it to damage only because that was easiest at the table, and doing so would over-reward. To be designed on its own.
 - **Ordering an attack:** it can be ordered, and its wind-up started, with the target up to 0.5 m (placeholder) beyond reach plus leeway; it only has to be within reach plus leeway at impact.
 - **Melee is target-locked:** an attack picks its target when it starts; no hitboxes or animation sync. At impact it lands if the target is still within reach plus a leeway (placeholder 0.5 m), so short attacks can't be escaped by walking away (a block or another defence must answer them), while a slow attack with a long wind-up can be.
 - **Melee reach has three classes (2026-12-26):** unarmed 0.8 m, short weapons 1.0 m (knife, machete, crowbar), long weapons 1.2 m (bat, axe, pipe), all with the same leeway; an attack takes its class, never its own number. Punch and kick share the unarmed reach. The steps are small on purpose: at 1.4 m/s, 0.4 m costs about 0.3 s to close, which one good block earns; a much bigger gap would let the longer weapon hit again before the other gets close. Weapon attacks aren't built.
@@ -343,7 +360,7 @@ These topics are not designed yet.
 - [ ] **Tiebreak roll:** its modifiers.
 - [ ] **Action durations:** values per action, and how stats change them.
 - [ ] **Expertises:** when they apply, with no referee to decide.
-- [ ] **Damage:** wounds, pain and status effects.
+- [ ] **Damage:** tuning the injury numbers by playing; the pain rule (free hit after several good reads); the diagnosis skill; whether blocking a knife cuts the arms.
 - [ ] **Items:** crafting, item effects, clothing changes, soft or hard weight limit (hard cap for now).
 - [x] **Movement:** gridless, click-to-move, look orders (2026-12-20, looking revised 2026-12-21).
 - [ ] **Director:** which events it can fire, and when.
@@ -364,6 +381,8 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-29 | Self-surgery is allowed but rarely works; "Hold on" only close to death; a knife must be drawn first | Desperate options fit the film feeling; a regular knockout should give no hint; a drawn knife is a warning others can see |
+| 2026-12-29 | No health points: hidden injuries, shown only as signs that are usually right; hits land by move and situation | Pedro wants film-like tension over subtracting a bar; rejected: the rulebook's health and d6 body part, aiming at body parts (complexity, balance) |
 | 2026-12-28 | Reach shows as one segmented distance line, near reach only | Pedro's idea; circles around characters would pollute the view as more indicators come |
 | 2026-12-28 | "Walk into reach of" and short waits by clicks | The distances and timings that decide who hits first couldn't be seen or controlled |
 | 2026-12-28 | Characters run in a random order each tick | A fixed order favoured one player when two walked into each other |

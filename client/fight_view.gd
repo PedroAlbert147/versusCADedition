@@ -50,7 +50,7 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 			var sub := ""
 			match kind:
 				"hit":
-					text = "-%d" % e.damage
+					text = "CUT" if e.harm == "cut" else "HIT"
 					sub = e.part
 					if e.has("defence"):
 						kind = "broken"
@@ -83,7 +83,7 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 
 func _log(e: Dictionary, roster: Dictionary) -> void:
 	var col := { hit = HIT, blocked = GUARD }.get(e.result, MISS) as Color
-	var result: String = { hit = ("GUARD BROKEN, " if e.has("defence") else "") + "HIT %s -%d" % [e.get("part", ""), e.get("damage", 0)],
+	var result: String = { hit = ("GUARD BROKEN, " if e.has("defence") else "") + "HIT " + e.get("part", ""),
 		blocked = "BLOCKED", missed = "MISS", }.get(e.result, "OUT OF REACH")
 	var rolls := "%d vs %d" % [e.defence, e.attack] if e.has("defence") else ("%d" % e.attack if e.has("attack") else "")
 	lines.push_front("[color=#888]%.1f[/color]  %s [color=#aaa]%s[/color] %s  [color=#%s]%s[/color]  [color=#888]%s[/color]" % [

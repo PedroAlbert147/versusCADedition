@@ -9,13 +9,14 @@ extends RefCounted
 const NOBODY := -99
 ## Verb by word. Those in ALSO work too but aren't suggested.
 const VERBS := { "walk": "walk", "look": "look", "wait": "wait", "open": "open", "close": "close",
-	"search": "search", "take": "take", "leave": "leave", "punch": "punch", "kick": "kick", "block": "block" }
+	"search": "search", "take": "take", "leave": "leave", "punch": "punch", "kick": "kick", "stab": "stab", "block": "block",
+	"check": "check", "bandage": "bandage", "treat": "treat", "draw": "draw", "stow": "stow" }
 const ALSO := { "go": "walk", "move": "walk", "face": "look", "turn": "look", "stay": "wait", "shut": "close",
-	"loot": "search", "put": "leave", "guard": "block" }
+	"loot": "search", "put": "leave", "guard": "block", "examine": "check", "patch": "bandage", "equip": "draw", "sheathe": "stow" }
 ## Words people try for actions that exist under other names, or as several.
-const MEANT := { "attack": ["punch", "kick"], "hit": ["punch", "kick"], "stab": ["punch", "kick"],
+const MEANT := { "attack": ["punch", "kick"], "hit": ["punch", "kick"], 
 	"fight": ["punch", "kick"], "strike": ["punch", "kick"], "grab": ["take"], "get": ["take"], "pick": ["take"],
-	"drop": ["leave"], "check": ["search"], "defend": ["block"], "run": ["walk"], "see": ["look"], "watch": ["look"] }
+	"drop": ["leave"], "heal": ["bandage", "treat"], "cut": ["stab"], "use": ["bandage", "treat", "draw"], "defend": ["block"], "run": ["walk"], "see": ["look"], "watch": ["look"] }
 const KINDS := ["door", "crate"]
 const HELP := {
 	"walk": ["walk to <place, object or person>\nwalk into reach of <person>\nwalk <distance> <direction>\nwalk <distance> toward/past <object or person>\nadd: while looking at <target>", "walk to crate Neo while looking at door Kid"],
@@ -28,6 +29,12 @@ const HELP := {
 	"leave": ["leave <items> [in <container>]", "leave scrap metal in crate Neo"],
 	"punch": ["punch <person>", "walk to Bruno then punch him"],
 	"kick": ["kick <person>", "if someone is in reach: kick them"],
+	"stab": ["stab <person>, with a knife in hand", "draw knife then stab Bruno"],
+	"check": ["check yourself\ncheck <person>", "walk into reach of Bruno then check him"],
+	"bandage": ["bandage yourself\nbandage <person>", "bandage yourself"],
+	"treat": ["treat yourself\ntreat <person>, with a medic kit", "treat Bruno"],
+	"draw": ["draw <item you carry>", "draw knife"],
+	"stow": ["stow, to put away what you hold", "stow"],
 	"block": ["block", "block then punch Bruno"],
 	"if": ["if <condition>: <orders> [if ...] [otherwise: <orders>] [.]", "if someone attacks me: block otherwise: search crate Neo"],
 }
@@ -412,7 +419,14 @@ func _order() -> void:
 		"look": _look(t.s)
 		"wait": _wait()
 		"take", "leave": _take(verb)
-		"punch", "kick": _attack(verb, from)
+		"punch", "kick", "stab": _attack(verb, from)
+		"check", "bandage", "treat": _care(verb, from)
+		"draw": _draw()
+		"stow":
+			if client._unchecked() or _dry or client.lacks("stow") == "":
+				_add({ type = "action", action = "stow", at = client._draft_end() } if not _dry else {})
+			else:
+				_refuse("You hold nothing.")
 		"block": _add({ type = "action", action = "block", at = client._draft_end() } if not _dry else {})
 		_: _act(verb, from)
 
@@ -642,6 +656,50 @@ func _attack(action: String, from: int) -> void:
 	var who: Variant = _person("%s whom?" % action.capitalize())
 	if error or _dry:
 		return
+	if action == "stab" and not client._unchecked() and client.lacks(action):
+		_refuse("You need a knife in your hand to stab.", [["draw knife first", _swap(from, from + 1, "draw knife then stab")]] \
+			if client.carried().any(func(i): return Items.info(i).has("blade")) else [])
+		return
+	_aim(action, who, from)
+
+
+## Check, bandage or treat someone, or oneself.
+func _care(action: String, from: int) -> void:
+	var me := { "me": true, "myself": true }
+	if client.roster.has(client.me_id):
+		me[client.roster[client.me_id].name] = true
+	var self_too := _phrase({ "yourself": true }, me) != null
+	if error:
+		return
+	var who: Variant = null if self_too else _person("%s whom? A person, or `yourself`." % action.capitalize())
+	if error or _dry:
+		return
+	var missing := client.lacks(action)
+	if missing and not client._unchecked():
+		_refuse("You have %s." % missing)
+	elif self_too:
+		_add({ type = "action", action = action, at = client._draft_end() })
+	else:
+		_aim(action, who, from)
+
+
+func _draw() -> void:
+	var labels := {}
+	for item in client.carried():
+		if item != client.hands():
+			labels[Items.label(item).to_lower()] = item.id
+	var item: Variant = _phrase(labels)
+	if error:
+		return
+	if item == null:
+		_fail("Draw what?%s" % (" You carry: %s." % ", ".join(labels.keys()) if labels else " You carry nothing else."))
+		return
+	if not _dry:
+		_add({ type = "action", action = "draw", item = item, at = client._draft_end() })
+
+
+## Drafts an action on someone, who must be in view and close enough.
+func _aim(action: String, who: int, from: int) -> void:
 	if who >= 0 and not client._unchecked():
 		if not client.sees(who):
 			_refuse("You can't see %s." % _name(who))
@@ -649,7 +707,7 @@ func _attack(action: String, from: int) -> void:
 		if not Actions.can_order(action, client._draft_end(), client.last_seen[who]):
 			var fix := "walk into reach of %s then %s them" % [_name(who), action]
 			_refuse("%s is too far to %s: %.1f m away, you need %.1f m." % [_name(who), action,
-				ReachLine.gap(client._draft_end(), client.last_seen[who]), Actions.order_range("unarmed")], [[fix, _swap(from, _pos, fix)]])
+				ReachLine.gap(client._draft_end(), client.last_seen[who]), Actions.order_range(Actions.all()[action].reach)], [[fix, _swap(from, _pos, fix)]])
 			return
 	_add({ type = "action", action = action, target = who, at = client._draft_end() })
 

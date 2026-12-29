@@ -39,7 +39,7 @@ func _ready() -> void:
 	after = hit[1]
 	_check("A covered hit fires the trigger and doesn't interrupt", _kinds().has("triggered") and not _kinds().has("interrupted"))
 	_check("`otherwise` is dropped, the rest of the queue stays", other.cancelled and not bruno.queue.has(other) and bruno.queue[-1] == after)
-	_check("The hit still stuns and wounds", bruno.stunned() and not bruno.wounds.is_empty())
+	_check("The hit still stuns and wounds", bruno.stunned() and not bruno.body.wounds.is_empty())
 	_check("`them` is whoever hit", counter.target == ana.id)
 	_check("The branch rolls at -1", counter.penalty == 1)
 	var ticks := 0
@@ -260,7 +260,8 @@ func _reset() -> void:
 		c.queue.clear()
 		c.stun_left = 0.0
 		c.hit_at = -INF
-		c.wounds.clear()
+		c.body = Body.new()
+		c.down = false
 		c.set_look(null)
 	ana.pos = Vector3(3, 0, 4)
 	ana.facing = 0.0

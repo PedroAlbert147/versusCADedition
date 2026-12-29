@@ -28,6 +28,9 @@ var fight := FightView.new()
 var reach := ReachLine.new()
 var feed := RichTextLabel.new()
 var shake := 0.0
+## Signs of injuries, the player's own and of those in view, and the last check or report.
+var condition := RichTextLabel.new()
+var out := OutView.new()
 var camera := Camera2D.new()
 var hud := Label.new()
 var ui := CanvasLayer.new()
@@ -58,12 +61,13 @@ func _ready() -> void:
 	add_child(world)
 	fight.world = world
 	fight.feed = feed
-	fight.own_hit.connect(func(): shake = 0.3)
+	fight.own_hit.connect(func(): shake = 0.12)
 	add_child(reach)
 	add_child(fight)
 	add_child(camera)
 	add_child(texts)
 	add_child(ui)
+	ui.add_child(out)
 	hud.position = Vector2(8, 8)
 	ui.add_child(hud)
 	feed.bbcode_enabled = true
@@ -75,6 +79,21 @@ func _ready() -> void:
 	ui.add_child(feed)
 	feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 	feed.offset_top = 150
+	condition.bbcode_enabled = true
+	condition.fit_content = true
+	condition.scroll_active = false
+	condition.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	condition.add_theme_font_size_override("normal_font_size", 12)
+	condition.custom_minimum_size = Vector2(290, 0)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.6)
+	back.set_content_margin_all(6)
+	condition.add_theme_stylebox_override("normal", back)
+	ui.add_child(condition)
+	condition.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	condition.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	condition.offset_bottom = -52
+	condition.offset_top = -52
 	timeline.visible = false
 	timeline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(timeline)
@@ -264,8 +283,8 @@ func character_at(screen: Vector2) -> Dictionary:
 	for c in world.characters:
 		if c.id != f.id and not f.seen.has(c.id):
 			continue
-		var feet := WorldView.project(c.pos)
-		var head := WorldView.project(c.pos + Vector3(0, 1.7, 0))
+		var feet := WorldView.project(WorldView.body_point(c, 0.0, 0.0))
+		var head := WorldView.project(WorldView.body_point(c, 0.0, 1.7))
 		if Geometry2D.get_closest_point_to_segment(p, feet, head).distance_to(p) < 0.35 * WorldView.SCALE:
 			return c
 	return {}

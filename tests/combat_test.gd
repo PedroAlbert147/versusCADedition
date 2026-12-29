@@ -63,23 +63,21 @@ func _ready() -> void:
 	for i in 40:
 		events.clear()
 		bruno.pos = Vector3(3.7, 0, 4)
+		bruno.body.daze = 0.0
 		sim.order(ana, ActionOrder.new("punch", bruno.id))
 		_run(sim, 10)
 		hits += 1 if _attacks(events)[0].result == "hit" else 0
 	out.append(["Uncontested punches mostly hit", hits >= 30])
-	var total := 0
-	for part in bruno.wounds:
-		total += bruno.wounds[part]
-	out.append(["Hits add up as wounds", total >= hits])
+	out.append(["Every hit leaves a wound", bruno.body.wounds.size() >= hits])
 
 	bruno.pos = Vector3(3.7, 0, 4)
-	ana.wounds.clear()
 	events.clear()
 	var hit := false
 	for i in 30:
 		if hit:
 			break
 		events.clear()
+		_heal([ana, bruno])
 		bruno.queue.clear()
 		bruno.stun_left = 0.0
 		bruno.pos = Vector3(3.7, 0, 4)
@@ -100,6 +98,7 @@ func _ready() -> void:
 	var ok := true
 	for i in 40:
 		events.clear()
+		_heal([ana, bruno])
 		ana.queue.clear()
 		ana.stun_left = 0.0
 		bruno.queue.clear()
@@ -271,7 +270,14 @@ func _until_idle(sim: Simulation, ch: SimCharacter) -> int:
 	return ticks
 
 
+func _heal(who: Array) -> void:
+	for c in who:
+		c.body = Body.new()
+		c.down = false
+
+
 func _reset(ana: SimCharacter, bruno: SimCharacter) -> void:
+	_heal([ana, bruno])
 	for c in [ana, bruno]:
 		c.queue.clear()
 		c.stun_left = 0.0

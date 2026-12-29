@@ -48,6 +48,8 @@ func _duel(conditional: bool) -> int:
 		var me: SimCharacter = pair[0]
 		var foe: SimCharacter = pair[1]
 		me.queue.clear()
+		me.body = Body.new()
+		me.down = false
 		me.watch = null
 		me.stun_left = 0.0
 		me.hit_at = -INF

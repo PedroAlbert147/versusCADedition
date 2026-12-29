@@ -34,7 +34,7 @@ func _ready() -> void:
 
 	d.add_if(_c("attacks"))
 	client._on_person(IfOrder.SOMEONE, 0)
-	_check("Clicking `someone` offers actions on `them`", _menu() == ["Look at them", "Punch them", "Kick them"])
+	_check("Clicking `someone` offers actions on `them`", _menu() == ["Look at them", "Punch them", "Kick them", "Check them"])
 	d.add({ type = "action", action = "block", at = ana.pos })
 	_press("Punch them")
 	_check("They go into the branch", d.open.branches[0].steps.map(func(s): return s.action) == ["block", "punch"])

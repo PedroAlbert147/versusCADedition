@@ -20,6 +20,7 @@ var peer := ENetMultiplayerPeer.new()
 var characters := {}
 var outbox := {}
 var dev_viewers := {}
+var found_blood := {}
 var _send_clock := 0.0
 
 
@@ -93,12 +94,19 @@ func _handle(from: int, msg: Dictionary) -> void:
 			var id = msg.get("autopilot")
 			if id is int and id >= 0 and id < sim.characters.size():
 				sim.characters[id].brain = Brain.new() if msg.get("on") else null
+			if msg.get("report"):
+				_send(from, { type = "report", text = "\n\n".join(sim.characters.map(Autopsy.report)) })
+			if msg.get("give") and ch.hands.is_empty():
+				for type in ["bandage", "medic_kit", "knife"]:
+					ch.place(Items.make(type))
 		"settings":
 			if msg.get("stop_on_sight") is bool:
 				ch.stop_on_sight = msg.stop_on_sight
 		"wait":
 			if ch.idle():
 				sim.order(ch, WaitOrder.new(1.0))
+		"hold_on":
+			ch.body.hold_on()
 		"stop_waiting":
 			ch.stop_waiting(sim)
 		"orders":
@@ -254,7 +262,19 @@ func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3, anywhere := 
 	var action = step.get("action")
 	if not (action is String and Actions.all().has(action)):
 		return null
-	match Actions.all()[action].get("on"):
+	var item = step.get("item")
+	if Actions.acts_on(action, "item"):
+		for carried in ch.carried():
+			if item is int and carried.id == item:
+				var o := ActionOrder.new(action)
+				o.item = item
+				o.item_label = Items.label(carried)
+				return o
+		return null
+	var on := "object" if step.has("object") else "character" if step.has("target") else "self"
+	if not Actions.acts_on(action, on):
+		return null
+	match on:
 		"object":
 			var obj = sim.objects.get(step.get("object"))
 			if obj is WorldObject and (Actions.could_fit(action, obj) if anywhere else Actions.in_reach(action, obj, waypoint)):
@@ -313,12 +333,26 @@ func _send_state(id: int) -> void:
 	var others := []
 	for c in sim.characters:
 		if ch.seen.has(c.id):
-			others.append(c.public_snapshot())
+			others.append(c.public_snapshot(ch))
 	var waiting := "you" if ch.idle() else ("another player" if not sim.waiting_for().is_empty() else "")
 	_send(id, { type = "state", t = sim.time, me = ch.snapshot(sim), others = others,
 		waiting = waiting, timer = ch.timer, events = outbox[id], dev = _dev_data(id),
-		objects = sim.known_objects(ch), containers = sim.known_contents(ch) })
+		objects = sim.known_objects(ch), containers = sim.known_contents(ch), blood = _new_blood(id, ch) })
 	outbox[id] = []
+
+
+## Blood on the floor this player sees for the first time.
+func _new_blood(id: int, ch: SimCharacter) -> Array:
+	var out := []
+	if not ch.body.awake:
+		return out
+	if not found_blood.has(id):
+		found_blood[id] = {}
+	for i in sim.blood.size():
+		if not found_blood[id].has(i) and Perception.can_see(sim.get_world_3d().direct_space_state, ch.pos, ch.facing, ch.fov(), sim.blood[i], [0.05]):
+			found_blood[id][i] = true
+			out.append(sim.blood[i])
+	return out
 
 
 ## Everyone's full snapshot, for a client with "see all" on; empty otherwise.

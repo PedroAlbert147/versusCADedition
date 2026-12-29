@@ -20,6 +20,15 @@ const HIT_COOLDOWN := 1.0
 const STEP_INTERVAL := 1.0
 const FOOTSTEP_LOUDNESS := 45.0
 const HEAR_REPEAT := 3.0
+const BLOW_LOUDNESS := 50.0
+const FALL_LOUDNESS := 60.0
+## How much less an unconscious character hears.
+const OUT_MUFFLE := 8.0
+const GET_UP := 2.0
+## Litres of blood on the wound's outside per drop left on the floor.
+const DROP := 0.03
+## All an unconscious character is told about.
+const REACHES_OUT := ["hears", "interrupted"]
 
 var characters: Array[SimCharacter] = []
 var objects := {}
@@ -27,6 +36,8 @@ var objects := {}
 var impacts := []
 ## Events of this tick that conditionals can watch for: { to, on, who, ago (seconds) }.
 var happened := []
+## Blood on the floor, in the order it fell.
+var blood: Array[Vector3] = []
 var time := 0.0
 var running := false
 var rng := RandomNumberGenerator.new()
@@ -84,6 +95,8 @@ func _process(delta: float) -> void:
 
 func _tick() -> void:
 	time += TICK
+	for ch in characters:
+		_step_body(ch)
 	for ch: SimCharacter in _turns():
 		var before := ch.pos
 		_run(ch)
@@ -102,6 +115,33 @@ func _tick() -> void:
 	happened.clear()
 
 
+## The body runs on; passing out drops the queue and the character, waking takes GET_UP to stand.
+func _step_body(ch: SimCharacter) -> void:
+	var was := ch.body.awake
+	ch.body.step(TICK, was and not ch.queue.is_empty() and not ch.queue[0] is WaitOrder)
+	ch.dripped += ch.body.bleeding(true) / 60000.0 * TICK
+	if ch.dripped >= DROP:
+		ch.dripped -= DROP
+		blood.append(ch.pos + Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2)))
+	if was and not ch.body.awake:
+		emit_event("collapses", ch)
+		interrupt(ch, "collapse")
+		for o in ch.queue:
+			o.cancelled = true
+			o.done = true
+		ch.queue.clear()
+		ch.stun_left = 0.0
+		ch.down = true
+		ch.set_look(null)
+		sound(ch, "someone falling", FALL_LOUDNESS)
+	elif ch.body.awake and not was:
+		ch.stun_left = GET_UP
+		ch.timer = decision_time
+		emit_event("wakes", ch)
+	elif ch.down and was and not ch.stunned():
+		ch.down = false
+
+
 ## Everyone in a random order, new every tick: whoever runs first takes a contested spot, so a fixed
 ## order would favour the same character all match.
 func _turns() -> Array:
@@ -113,6 +153,8 @@ func _turns() -> Array:
 ## Runs the front of the queue; an order that ends partway through the tick leaves the rest of it to
 ## the next one. While stunned, an order already running goes on but nothing new starts.
 func _run(ch: SimCharacter) -> void:
+	if not ch.body.awake:
+		return
 	var dt := TICK
 	while dt > 0.0001 and not ch.queue.is_empty():
 		var o: Order = ch.queue[0]
@@ -134,11 +176,16 @@ func _run(ch: SimCharacter) -> void:
 func _update_sight() -> void:
 	var space := get_world_3d().direct_space_state
 	for a in characters:
-		var fov: float = 30.0 * a.stats.perception
 		var now: Array[int] = []
+		if not a.body.awake and not a.body.glimpsing():
+			a.seen = now
+			continue
 		for b in characters:
-			if b != a and Perception.can_see(space, a.pos, a.facing, fov, b.pos):
+			if b != a and Perception.can_see(space, a.pos, a.facing, a.fov(), b.pos, Perception.DOWN_POINTS if b.down else Perception.BODY_POINTS):
 				now.append(b.id)
+		if not a.body.awake:
+			a.seen = now
+			continue
 		var surprise := -1
 		for id in now:
 			if not a.seen.has(id):
@@ -164,6 +211,9 @@ func sound(source: SimCharacter, what: String, loudness: float) -> void:
 		if l == source or l.seen.has(source.id) or time - l.heard.get(source.id, -INF) < HEAR_REPEAT:
 			continue
 		var h := Perception.hearing_level(space, source.pos + Vector3(0, 0.1, 0), loudness, l.pos + Vector3(0, Perception.EYE, 0))
+		if not l.body.awake:
+			h.level -= OUT_MUFFLE
+			h.muffled = true
 		if h.level >= Perception.HEARING_THRESHOLD - 2.0 * (l.stats.perception - 4):
 			l.heard[source.id] = time
 			emit_event("hears", l, { sound = what, muffled = h.muffled, pos = source.pos }, [l.id])
@@ -177,6 +227,8 @@ func emit_event(kind: String, ch: SimCharacter, data := {}, to: Array = []) -> v
 		for c in characters:
 			if c.seen.has(ch.id):
 				to.append(c.id)
+	if kind not in REACHES_OUT:
+		to = to.filter(func(id): return characters[id].body.awake)
 	var e := { t = time, kind = kind, actor = ch.id, pos = ch.pos, to = to }
 	e.merge(data, true)
 	event.emit(e)
@@ -224,7 +276,8 @@ func interrupt(ch: SimCharacter, why: String, data := {}) -> void:
 ## An attack landing: it needs the target within reach plus leeway. A target whose guard is up
 ## against it, and who sees the attacker, contests it (Versus: the defender wins ties; a guard that
 ## holds ends at once, freeing the defender while the attacker recovers); otherwise
-## only a natural 1 misses. A hit wounds a random body part, interrupts the target (or fires the
+## only a natural 1 misses. A hit injures the body (Body.hurt) where the move, the side it comes from
+## and chance say, interrupts the target (or fires the
 ## `hits me` trigger they are watching for) and stuns them (Actions.stun), unless a hit already did within HIT_COOLDOWN.
 func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = null) -> void:
 	var data := o.data()
@@ -241,11 +294,11 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 		emit_event("attack", attacker, e, to)
 		return
 	var die := rng.randi_range(1, 20)
-	var attack := die + roll_bonus(attacker, data.roll) - o.penalty
+	var attack := die + roll_bonus(attacker, data.roll, data.limbs) - o.penalty
 	e.attack = attack
 	var guard: ActionOrder = null
 	var current: Array = target.queue
-	if not current.is_empty() and current[0] is ActionOrder and current[0].guards(data.get("type", "")) \
+	if target.body.awake and not current.is_empty() and current[0] is ActionOrder and current[0].guards(data.get("type", "")) \
 			and target.seen.has(attacker.id):
 		guard = current[0]
 	if guard:
@@ -261,26 +314,44 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 		e.result = "missed"
 		emit_event("attack", attacker, e, to)
 		return
-	var part: String = SimCharacter.BODY_PARTS[rng.randi_range(0, 5)]
-	var damage: int = data.get("damage", 1)
-	target.wounds[part] = target.wounds.get(part, 0) + damage
+	var side := _side(target, attacker.pos)
+	var way: Dictionary = data.get("down", data) if target.down else data
+	var part := Body.pick_part(rng, way.aims, side)
+	var force: float = way.force * (1.0 + 0.1 * (attacker.stats.force - 4)) * attacker.body.striking(data.limbs)
+	var wound := target.body.hurt(rng, data.harm, part, side, force, attacker.stats.luck - target.stats.luck, target.stats.durability)
+	wound.by = attacker.name
+	wound.with = o.action
 	e.result = "hit"
 	e.part = part
-	e.damage = damage
-	var stuns := time - target.hit_at >= HIT_COOLDOWN - 0.001
+	e.harm = data.harm
+	var stuns := target.body.awake and time - target.hit_at >= HIT_COOLDOWN - 0.001
 	if stuns:
-		e.stun = Actions.stun(o.action)
+		e.stun = Actions.stun(o.action) * o.slow
 	emit_event("attack", attacker, e, to)
+	sound(target, "a blow", BLOW_LOUDNESS)
 	if stuns:
 		target.hit_at = time
 		if not target.fire(self, [{ on = "hits", who = attacker.id, ago = 0.0 }], "hits"):
 			interrupt(target, "hit")
-		target.stun_left = e.stun
+		target.stun_left = maxf(target.stun_left, e.stun)
 
 
-## Stat modifier (stat - 4) plus the action's difficulty level, as in the tabletop rules.
-func roll_bonus(ch: SimCharacter, roll: Dictionary) -> int:
-	return int(ch.stats.get(roll.get("stat", ""), 4)) - 4 + int(roll.get("dl", 0))
+## Where an attack on someone comes from: front, back, left or right; by chance when they lie down.
+func _side(target: SimCharacter, from: Vector3) -> String:
+	if target.down:
+		return "front" if rng.randf() < 0.5 else "back"
+	var turn := angle_difference(target.facing, atan2(from.z - target.pos.z, from.x - target.pos.x))
+	if absf(turn) <= PI / 3:
+		return "front"
+	if absf(turn) >= PI * 2 / 3:
+		return "back"
+	return "right" if turn > 0 else "left"
+
+
+## Stat modifier (stat - 4) plus the action's difficulty level, as in the tabletop rules, minus up to
+## 4 for hurt limbs and weakness.
+func roll_bonus(ch: SimCharacter, roll: Dictionary, limbs := "arm") -> int:
+	return int(ch.stats.get(roll.get("stat", ""), 4)) - 4 + int(roll.get("dl", 0)) - roundi(4.0 * (1.0 - ch.body.striking(limbs)))
 
 
 ## Whether a closed door (or anything on the dynamic layer) stands between two points, a body radius ahead.
@@ -297,10 +368,12 @@ func door_between(from: Vector3, to: Vector3) -> bool:
 func known_objects(ch: SimCharacter) -> Dictionary:
 	var space := get_world_3d().direct_space_state
 	var out := {}
+	if not ch.body.awake and not ch.body.glimpsing():
+		return out
 	for obj: WorldObject in objects.values():
 		if not obj.usable():
 			continue
-		if obj.distance_to(ch.pos) < 1.5 or Perception.can_see_object(space, ch.pos, ch.facing, 30.0 * ch.stats.perception, obj):
+		if obj.distance_to(ch.pos) < 1.5 or Perception.can_see_object(space, ch.pos, ch.facing, ch.fov(), obj):
 			out[obj.name] = obj.state.duplicate()
 	return out
 
@@ -345,6 +418,8 @@ func do_swap(ch: SimCharacter, o: ActionOrder) -> void:
 ## What a character knows each searched container holds, sent while they are within reach of it.
 func known_contents(ch: SimCharacter) -> Dictionary:
 	var out := {}
+	if not ch.body.awake:
+		return out
 	for name in ch.searched:
 		var obj: WorldObject = objects[name]
 		if obj.distance_to(ch.pos) < 1.5:
@@ -352,9 +427,78 @@ func known_contents(ch: SimCharacter) -> Dictionary:
 	return out
 
 
+## Whom an action is done to: someone else, or the actor.
+func _patient(ch: SimCharacter, o: ActionOrder) -> SimCharacter:
+	return characters[o.target] if o.target >= 0 else ch
+
+
+## Check: a close look, after which the wounds they have now show as they are. Only the checker is told.
+func do_check(ch: SimCharacter, o: ActionOrder) -> void:
+	var who := _patient(ch, o)
+	ch.checked[who.id] = who.body.clock
+	emit_event("checked", ch, { target = who.id, found = Signs.checkup(who.body) }, [ch.id])
+
+
+## Bandage: presses on the open wound that bleeds most. It does nothing for bleeding inside.
+func do_bandage(ch: SimCharacter, o: ActionOrder) -> void:
+	var who := _patient(ch, o)
+	var w := who.body.to_bandage()
+	if w:
+		who.body.bandage(w)
+		who.body.note("%s bandaged by %s" % [w.part, ch.name])
+		_use_up(ch, "bandage")
+	emit_event("bandaged", ch, { target = who.id, part = w.get("part", "") })
+
+
+## Treat with a medic kit, which it uses up: the worst wound, bleeding inside included. Severe wounds
+## on oneself rarely work, and a failure makes the wound worse.
+func do_treat(ch: SimCharacter, o: ActionOrder) -> void:
+	var who := _patient(ch, o)
+	var w := who.body.to_treat()
+	var e := { target = who.id, part = w.get("part", "") }
+	if w and not who.body.dead:
+		var chance := 0.2 if who == ch and Body.severe(w) else 0.85
+		e.worked = rng.randf() < chance + 0.05 * (ch.stats.intellect - 4)
+		who.body.treat(w, e.worked)
+		who.body.note("%s treated by %s, %s" % [w.part, ch.name, "it held" if e.worked else "made worse"])
+		_use_up(ch, "medic_kit")
+	emit_event("treated", ch, e)
+
+
+func _use_up(ch: SimCharacter, type: String) -> void:
+	for item in ch.carried():
+		if item.type == type:
+			ch.remove(item.id)
+			return
+
+
+## Draw: a carried item goes to the hands; what was there goes to a pocket.
+func do_draw(ch: SimCharacter, o: ActionOrder) -> void:
+	var item := ch.remove(o.item)
+	if item.is_empty():
+		emit_event("cant_act", ch, { action = o.action, object = o.item_label, why = "not carried" }, [ch.id])
+		return
+	var old := ch.hands
+	ch.hands = item
+	if not old.is_empty() and ch.place(old) == "":
+		ch.hands = old
+		ch.place(item)
+		emit_event("cant_act", ch, { action = o.action, object = o.item_label, why = "no pocket for " + Items.label(old).to_lower() }, [ch.id])
+
+
+func do_stow(ch: SimCharacter, o: ActionOrder) -> void:
+	var item := ch.hands
+	ch.hands = {}
+	if ch.place(item) == "hands":
+		emit_event("cant_act", ch, { action = o.action, object = Items.label(item).to_lower(), why = "no pocket fits it" }, [ch.id])
+
+
+## Standing bodies block; one already overlapping doesn't stop a character from moving off it.
 func blocked(ch: SimCharacter, pos: Vector3) -> bool:
 	for other in characters:
-		if other != ch and absf(other.pos.y - pos.y) < 1.5 \
-				and Vector2(other.pos.x - pos.x, other.pos.z - pos.z).length() < BODY_RADIUS * 2:
+		if other == ch or other.down or absf(other.pos.y - pos.y) >= 1.5:
+			continue
+		var gap := Vector2(other.pos.x - pos.x, other.pos.z - pos.z).length()
+		if gap < BODY_RADIUS * 2 and gap < Vector2(other.pos.x - ch.pos.x, other.pos.z - ch.pos.z).length():
 			return true
 	return false

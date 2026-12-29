@@ -20,6 +20,11 @@ var ended := false
 ## For a swap: item ids to take from the container and to leave in it.
 var take := []
 var leave := []
+## For a draw: the item's id, and its name for display.
+var item := -1
+var item_label := ""
+## How much longer it takes than usual: weakness, or treating oneself.
+var slow := 1.0
 ## Taken off its roll: the cost of the conditional it belongs to.
 var penalty := 0
 
@@ -37,7 +42,16 @@ func data() -> Dictionary:
 	return Actions.all()[action]
 
 
+func lands() -> float:
+	return Actions.lands(action) * slow
+
+
+func seconds() -> float:
+	return Actions.seconds(action) * slow
+
+
 func start(sim: Simulation, ch: SimCharacter) -> void:
+	slow = ch.slowness() * (data().get("self_slow", 1.0) if target < 0 else 1.0)
 	var why := ""
 	var what := ""
 	if target == THEM:
@@ -61,12 +75,14 @@ func start(sim: Simulation, ch: SimCharacter) -> void:
 			why = "too far"
 		else:
 			ch.set_look(target)
+	if why == "":
+		why = Actions.lacks(action, ch.hands, ch.carried())
 	if why:
 		failed = true
 		sim.emit_event("cant_act", ch, { action = action, object = what, why = why })
 		return
-	var e := { t = began, action = action, object = what, lands = began + Actions.lands(action),
-		ends = began + Actions.seconds(action) }
+	var e := { t = began, action = action, object = what, lands = began + lands(),
+		ends = began + seconds() }
 	if target >= 0:
 		e.target = target
 	sim.emit_event("acts", ch, e, _audience(sim, ch))
@@ -87,16 +103,19 @@ func step(sim: Simulation, ch: SimCharacter, dt: float) -> bool:
 		spare = dt
 		return true
 	elapsed += dt
-	if not landed and elapsed >= Actions.lands(action) - 0.0001:
+	if not landed and elapsed >= lands() - 0.0001:
 		landed = true
 		if data().has("does"):
-			sim.call("do_" + data().does, ch, self)
+			if target >= 0 and not Actions.connects(data().reach, ch.pos, sim.characters[target].pos):
+				sim.emit_event("cant_act", ch, { action = action, object = target_name, why = "too far" })
+			else:
+				sim.call("do_" + data().does, ch, self)
 		elif object:
 			sim.objects[object].set_state(data().get("effects", {}))
 		elif data().get("kind") == "attack":
 			sim.impacts.append([ch, self])
-	spare = maxf(elapsed - Actions.seconds(action), 0.0)
-	return elapsed >= Actions.seconds(action) - 0.0001
+	spare = maxf(elapsed - seconds(), 0.0)
+	return elapsed >= seconds() - 0.0001
 
 
 ## Whether this order is a defence that is up now and stops this type of attack.
@@ -113,6 +132,8 @@ func recovering() -> bool:
 func describe() -> String:
 	if object:
 		return "%s %s" % [action, object_label if object_label else object]
+	if item >= 0:
+		return "%s %s" % [action, item_label]
 	if target == THEM:
 		return action + " them"
 	if target >= 0:
@@ -121,4 +142,4 @@ func describe() -> String:
 
 
 func estimate(_sim: Simulation, _ch: SimCharacter, from: Vector3, facing: float) -> Array:
-	return [0.0 if failed else maxf(Actions.seconds(action) - elapsed, 0.0), from, facing]
+	return [0.0 if failed else maxf(seconds() - elapsed, 0.0), from, facing]

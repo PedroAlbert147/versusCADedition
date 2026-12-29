@@ -4,6 +4,7 @@ class_name Perception
 
 const EYE := 1.6
 const BODY_POINTS := [0.2, 1.0, 1.6]
+const DOWN_POINTS := [0.25]
 const SIGHT_RANGE := 30.0
 const HEARING_THRESHOLD := 15.0
 
@@ -23,9 +24,9 @@ static func in_cone(pos: Vector3, facing: float, fov: float, point: Vector3) -> 
 	return d.length() < 0.01 or absf(angle_difference(facing, d.angle())) <= deg_to_rad(fov) / 2
 
 
-static func can_see(space: PhysicsDirectSpaceState3D, pos: Vector3, facing: float, fov: float, target: Vector3) -> bool:
+static func can_see(space: PhysicsDirectSpaceState3D, pos: Vector3, facing: float, fov: float, target: Vector3, heights := BODY_POINTS) -> bool:
 	var eye := pos + Vector3(0, EYE, 0)
-	for h in BODY_POINTS:
+	for h in heights:
 		var p: Vector3 = target + Vector3(0, h, 0)
 		if in_cone(pos, facing, fov, p) and space.intersect_ray(
 				PhysicsRayQueryParameters3D.create(eye, p, WorldBuilder.LAYER_SIGHT)).is_empty():
