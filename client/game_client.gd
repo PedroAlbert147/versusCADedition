@@ -7,6 +7,10 @@ extends Node
 ## Put it in a SubViewport with its own 3D world when several clients share one window.
 
 const SMOOTHING := 12.0
+## The waits offered by the Wait button; more of them add up.
+const WAITS := [0.2, 0.5, 1.0, 2.0]
+## Walking into reach stops this far inside the distance at which a hit lands.
+const REACH_MARGIN := 0.05
 
 var peer := ENetMultiplayerPeer.new()
 var view := DebugView.new()
@@ -66,6 +70,9 @@ func _person_menu(id: int, who: String, at: Variant, screen: Vector2) -> void:
 	var entries := [["Look at %s" % who, func(): draft.add({ type = "look", at = spot, target = id })]]
 	if at != null:
 		entries.append(["Walk to %s" % who, func(): _draft_walk(_approach(spot))])
+		var stop: Variant = _into_reach(spot)
+		if stop != null:
+			entries.append(["Walk into reach of %s" % who, func(): _draft_walk(stop)])
 	for a in Actions.on_character(_draft_end(), spot, draft.in_branch()):
 		var action: String = a
 		entries.append(["%s %s" % [Actions.all()[a].label, who],
@@ -94,6 +101,8 @@ func _on_button(what: String) -> void:
 		"and": _pick_subject(draft.add_and, _has_event())
 		"otherwise": draft.cursor = Draft.OTHERWISE
 		"done": draft.done()
+		"wait": view.show_menu(view.mouse, WAITS.map(func(s):
+			return ["Wait %.1f s" % s, func(): draft.add({ type = "wait", seconds = s })]))
 		"undo": draft.undo()
 		"clear": draft.clear()
 		"confirm": _confirm()
@@ -275,6 +284,65 @@ func _approach(at: Vector3) -> Vector3:
 	return at if d.length() < 0.7 else at - d.normalized() * 0.7
 
 
+## The first point on the way to someone from which a hit would land, or null when there is no way or
+## the draft already ends within reach.
+func _into_reach(at: Vector3) -> Variant:
+	var from := _draft_end()
+	if not nav_ready or Actions.connects("unarmed", from, at):
+		return null
+	var doors := WorldObject.passable(objects, WorldObject.all_open(objects) if draft.in_branch() else _changes())
+	var near := _approach(at)
+	if not Nav.reachable(world, from, near, doors):
+		return null
+	var path := Nav.path(world, from, near, doors)
+	var limit := Actions.hit_range("unarmed") - REACH_MARGIN
+	for i in range(1, path.size()):
+		var steps := maxi(ceili(path[i - 1].distance_to(path[i]) / 0.02), 1)
+		for k in range(1, steps + 1):
+			var p := path[i - 1].lerp(path[i], float(k) / steps)
+			if ReachLine.gap(p, at) <= limit and absf(p.y - at.y) < 1.5:
+				return p
+	return null
+
+
+## The distance line: to the person under the mouse, else to the nearest one close enough. It starts
+## at the spot under the mouse when that is near them (where a walk would end), else where the draft
+## ends, else at the player's character.
+func _update_reach(shown: Array[Dictionary]) -> void:
+	view.reach.from = null
+	view.reach.to = null
+	var others := shown.slice(1)
+	var start: Vector3 = shown[0].pos if draft.steps.is_empty() else _draft_end()
+	if view.on_map():
+		var under := view.character_at(view.mouse)
+		if not under.is_empty() and under.id != me_id:
+			if absf(under.pos.y - start.y) < 1.5:
+				view.reach.from = start
+				view.reach.to = under.pos
+			return
+		if under.is_empty() and _reach_to(view.pick(view.mouse), others) and _can_walk(view.reach.from):
+			return
+	view.reach.from = null
+	view.reach.to = null
+	_reach_to(start, others)
+
+
+func _can_walk(to: Vector3) -> bool:
+	return nav_ready and Nav.reachable(world, _draft_end(), to,
+		WorldObject.passable(objects, WorldObject.all_open(objects) if draft.in_branch() else _changes()))
+
+
+func _reach_to(start: Vector3, others: Array) -> bool:
+	var best := ReachLine.SHOW
+	for c in others:
+		var d := ReachLine.gap(start, c.pos)
+		if d <= best and absf(c.pos.y - start.y) < 1.5:
+			best = d
+			view.reach.from = start
+			view.reach.to = c.pos
+	return view.reach.to != null
+
+
 func send(msg: Dictionary) -> void:
 	peer.set_target_peer(1)
 	peer.put_packet(var_to_bytes(msg))
@@ -362,6 +430,7 @@ func _update_view(delta: float) -> void:
 	shown[0].seen = seen
 	view.world.characters = shown
 	view.world.focus = 0
+	_update_reach(shown)
 	var waiting: String = state.waiting
 	if waiting == "you":
 		waiting = "you" if is_inf(state.timer) else "you (%.0f s)" % maxf(state.timer, 0)

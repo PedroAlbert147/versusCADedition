@@ -7,6 +7,7 @@ extends Node2D
 const SCALE := 32.0
 const K := 0.7
 const CUTOFF := 2.5
+const SEE_THROUGH := 0.3
 const COLORS := {
 	"ground": Color(0.22, 0.25, 0.2), "wall": Color(0.6, 0.6, 0.62), "slab": Color(0.45, 0.38, 0.3),
 	"stairs": Color(0.55, 0.45, 0.32), "window": Color(0.6, 0.8, 0.95, 0.5), "crate": Color(0.5, 0.35, 0.2),
@@ -194,6 +195,8 @@ func _draw_piece(p: Piece, focus_point: Vector2) -> void:
 	var tops := [p.base if ramp else p.top, p.top, p.top, p.base if ramp else p.top]
 	var col: Color = COLORS.get(p.type, Color.GRAY)
 	var center := p.metres()
+	if WorldBuilder.piece_types()[p.type].get("upright", false) and _in_the_way(p, fp):
+		col.a *= SEE_THROUGH
 	for i in 4:
 		var j := (i + 1) % 4
 		var a := fp[i]
@@ -208,11 +211,31 @@ func _draw_piece(p: Piece, focus_point: Vector2) -> void:
 			continue
 		var shade := col.darkened(0.35)
 		if Geometry2D.is_point_in_polygon(focus_point, side):
-			shade.a = 0.3
+			shade.a = SEE_THROUGH
 		draw_colored_polygon(side, shade)
 	var top := _poly([0, 1, 2, 3].map(func(i): return Vector3(fp[i].x, tops[i], fp[i].y)))
 	draw_colored_polygon(top, col)
 	draw_polyline(top + PackedVector2Array([top[0]]), col.darkened(0.5), 1.0)
+
+
+## Whether a wall hides floor that matters: it stands between the viewer and the followed character's
+## side, or the mouse points at the floor behind it.
+func _in_the_way(p: Piece, fp: PackedVector2Array) -> bool:
+	var back := INF
+	var front := -INF
+	var left := INF
+	var right := -INF
+	for v in fp:
+		back = minf(back, v.y)
+		front = maxf(front, v.y)
+		left = minf(left, v.x)
+		right = maxf(right, v.x)
+	if back > characters[focus].pos.z:
+		return true
+	if preview == null:
+		return false
+	var m := project(preview) / SCALE
+	return preview.z < back and Rect2(left, back - p.top * K, right - left, front - back + (p.top - p.base) * K).has_point(m)
 
 
 ## An open door, as last known: a faint outline on the floor where it stood.

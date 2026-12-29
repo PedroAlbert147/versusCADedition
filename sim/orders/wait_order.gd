@@ -2,6 +2,8 @@ class_name WaitOrder
 extends Order
 
 var left: float
+## The player asked for it, so an interrupt hands it back in the draft; automatic waits are dropped.
+var asked := false
 
 
 func _init(seconds: float) -> void:

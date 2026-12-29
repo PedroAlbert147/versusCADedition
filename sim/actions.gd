@@ -61,9 +61,19 @@ static func reaches(action: String, from: Vector3, to: Vector3, slack := 0.0) ->
 	return _within(MELEE_REACH[all()[action].reach] + slack, from, to)
 
 
+## How far away a target can be when a melee hit of this reach class lands.
+static func hit_range(reach: String) -> float:
+	return MELEE_REACH[reach] + LEEWAY
+
+
+## How far away a target can be when that attack is ordered or started.
+static func order_range(reach: String) -> float:
+	return hit_range(reach) + ORDER_SLACK
+
+
 ## Whether a melee hit of this reach class would land now.
 static func connects(reach: String, from: Vector3, to: Vector3) -> bool:
-	return _within(MELEE_REACH[reach] + LEEWAY, from, to)
+	return _within(hit_range(reach), from, to)
 
 
 static func _within(distance: float, from: Vector3, to: Vector3) -> bool:

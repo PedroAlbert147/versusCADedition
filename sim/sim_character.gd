@@ -163,7 +163,7 @@ func _stop(orders: Array) -> Array:
 
 
 ## Stops every queued order (an interrupt) and returns them as draft steps, the way a client
-## sends them, so the player can confirm them again. Waits outside a conditional are
+## sends them, so the player can confirm them again. Waits nobody asked for are
 ## dropped. A landed action keeps its recovery. A conditional being watched comes back with what was left of its `otherwise`.
 func cancel(sim: Simulation) -> Array:
 	var kept := _stop(queue)
@@ -198,7 +198,7 @@ func _draft_steps(sim: Simulation, orders: Array, waits := false) -> Array:
 	for o: Order in orders:
 		if o is IfOrder:
 			out.append(_if_step(sim, o, o.otherwise))
-		elif o is WaitOrder and waits:
+		elif o is WaitOrder and (waits or o.asked):
 			out.append({ type = "wait", seconds = o.left })
 		elif o is WalkOrder:
 			if o.look != null and (typeof(o.look) != typeof(look) or o.look != look):

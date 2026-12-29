@@ -37,7 +37,7 @@ func _ready() -> void:
 	var row := HFlowContainer.new()
 	box.add_child(row)
 	for b in [["if", "If..."], ["and", "And..."], ["otherwise", "Otherwise"], ["done", "Done"],
-			["undo", "Undo"], ["clear", "Clear"], ["confirm", "Confirm"], ["stop", "Stop waiting"]]:
+			["wait", "Wait..."], ["undo", "Undo"], ["clear", "Clear"], ["confirm", "Confirm"], ["stop", "Stop waiting"]]:
 		var button := Button.new()
 		button.text = b[1]
 		button.focus_mode = Control.FOCUS_NONE

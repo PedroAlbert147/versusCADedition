@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 
 func _tick() -> void:
 	time += TICK
-	for ch in characters:
+	for ch: SimCharacter in _turns():
 		var before := ch.pos
 		_run(ch)
 		ch.stun_left = maxf(ch.stun_left - TICK, 0.0)
@@ -100,6 +100,14 @@ func _tick() -> void:
 		if ch.watching():
 			ch.fire(self, happened.filter(func(h): return h.to == ch.id and (h.on != "attacks" or ch.seen.has(h.who))))
 	happened.clear()
+
+
+## Everyone in a random order, new every tick: whoever runs first takes a contested spot, so a fixed
+## order would favour the same character all match.
+func _turns() -> Array:
+	var keyed := characters.map(func(ch): return [rng.randf(), ch])
+	keyed.sort_custom(func(a, b): return a[0] < b[0])
+	return keyed.map(func(k): return k[1])
 
 
 ## Runs the front of the queue; an order that ends partway through the tick leaves the rest of it to

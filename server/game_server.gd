@@ -171,9 +171,11 @@ func _orders(from: int, ch: SimCharacter, steps: Array, ctx: Dictionary) -> Vari
 				_change(ctx.changes, o)
 			"wait":
 				var seconds = step.get("seconds")
-				if not (ctx.nested and seconds is float and seconds > 0.0) or (is_inf(seconds) and ctx.branch):
+				if not (seconds is float and seconds > 0.0) or (is_inf(seconds) and (ctx.branch or not ctx.nested)):
 					return null
-				out.append(WaitOrder.new(seconds))
+				var o := WaitOrder.new(seconds)
+				o.asked = true
+				out.append(o)
 			"if":
 				var o = null if ctx.nested else _conditional(from, ch, step, ctx)
 				if o == null:

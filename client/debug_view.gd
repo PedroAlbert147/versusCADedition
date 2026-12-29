@@ -5,7 +5,7 @@ extends Node2D
 ## Space: confirm_pressed. Backspace: undo_pressed. Esc: closes the menu, or clear_pressed.
 ## Left click: ground_clicked. Right click: target_clicked on a visible character, object_clicked on
 ## something that can be acted on, otherwise look_clicked.
-## Clicks land on the first surface under the mouse, skipping what the cutaway hides.
+## Clicks land on the first surface under the mouse, skipping walls and what the cutaway hides.
 ## The mouse position is only a preview.
 
 signal ground_clicked(point: Vector3)
@@ -18,6 +18,7 @@ signal clear_pressed
 
 var world := WorldView.new()
 var fight := FightView.new()
+var reach := ReachLine.new()
 var feed := RichTextLabel.new()
 var shake := 0.0
 var camera := Camera2D.new()
@@ -42,6 +43,7 @@ func _ready() -> void:
 	fight.world = world
 	fight.feed = feed
 	fight.own_hit.connect(func(): shake = 0.3)
+	add_child(reach)
 	add_child(fight)
 	add_child(camera)
 	add_child(texts)
@@ -152,6 +154,11 @@ func close_menu() -> void:
 	_menu = null
 
 
+## Whether the mouse is on the map, not on the interface.
+func on_map() -> bool:
+	return not is_instance_valid(_menu) and get_viewport_rect().has_point(mouse) and get_viewport().gui_get_hovered_control() == null
+
+
 ## The name of the first object that can be acted on under a screen point, or "".
 func object_at(screen: Vector2) -> String:
 	var hit := _ray(screen, WorldBuilder.LAYER_PICK)
@@ -159,9 +166,10 @@ func object_at(screen: Vector2) -> String:
 
 
 ## The first surface under a screen point. A screen point is a slanted line through the world:
-## every height h at ground position (x, y + h * K). Pieces the cutaway hides are skipped.
+## every height h at ground position (x, y + h * K). Pieces the cutaway hides are skipped, and so are
+## walls, windows and doors: nobody stands on them, so the click is for what is behind.
 func pick(screen: Vector2) -> Vector3:
-	var hit := _ray(screen, WorldBuilder.LAYER_MOVEMENT)
+	var hit := _ray(screen, WorldBuilder.LAYER_MOVEMENT, true)
 	if hit:
 		return hit.position
 	var m := get_canvas_transform().affine_inverse() * screen / WorldView.SCALE
@@ -173,7 +181,7 @@ func _focus_height() -> float:
 	return world.characters[world.focus].pos.y if not world.characters.is_empty() else 0.0
 
 
-func _ray(screen: Vector2, mask: int) -> Dictionary:
+func _ray(screen: Vector2, mask: int, past_upright := false) -> Dictionary:
 	if not world.space:
 		return {}
 	var m := get_canvas_transform().affine_inverse() * screen / WorldView.SCALE
@@ -183,11 +191,12 @@ func _ray(screen: Vector2, mask: int) -> Dictionary:
 	var low := h - 20.0
 	var query := PhysicsRayQueryParameters3D.create(
 		Vector3(m.x, high, m.y + high * WorldView.K), Vector3(m.x, low, m.y + low * WorldView.K), mask)
-	for i in 8:
+	for i in 16:
 		var hit := world.space.intersect_ray(query)
 		if hit.is_empty():
 			break
-		if hit.collider.get_meta("base", 0.0) < limit:
+		var upright: bool = WorldBuilder.piece_types()[hit.collider.get_meta("type")].get("upright", false)
+		if hit.collider.get_meta("base", 0.0) < limit and not (past_upright and upright):
 			return hit
 		query.exclude += [hit.rid]
 	return {}

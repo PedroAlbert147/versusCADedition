@@ -1,9 +1,9 @@
 {
 	"ground": { "blocks_movement": true, "blocks_sight": true, "material": "dirt" },
-	"wall": { "blocks_movement": true, "blocks_sight": true, "material": "concrete" },
+	"wall": { "upright": true, "blocks_movement": true, "blocks_sight": true, "material": "concrete" },
 	"slab": { "blocks_movement": true, "blocks_sight": true, "material": "wood" },
 	"stairs": { "shape": "ramp", "blocks_movement": true, "blocks_sight": true, "material": "wood" },
-	"window": { "blocks_movement": true, "blocks_sight": false, "material": "glass" },
+	"window": { "upright": true, "blocks_movement": true, "blocks_sight": false, "material": "glass" },
 	"crate": { "blocks_movement": true, "blocks_sight": true, "material": "wood", "lootable": true },
-	"door": { "blocks_movement": true, "blocks_sight": true, "material": "wood", "openable": true, "state": { "open": false } }
+	"door": { "upright": true, "blocks_movement": true, "blocks_sight": true, "material": "wood", "openable": true, "state": { "open": false } }
 }
