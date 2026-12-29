@@ -221,6 +221,21 @@ func _ready() -> void:
 	chained = _until_idle(sim, ana)
 	out.append(["Four 0.5 m walks and a block take 2.43 s, to the next tick (%.1f)" % (chained * 0.1), chained == 25])
 
+	# The distance line's segments against what really happens to an attack on someone standing still.
+	var true_line := true
+	for action in ["punch", "kick"]:
+		for gap in [0.7, 1.29, 1.31, 1.79, 1.81, 2.5]:
+			_reset(ana, bruno)
+			bruno.pos = ana.pos + Vector3(gap, 0, 0)
+			events.clear()
+			sim.order(ana, ActionOrder.new(action, bruno.id))
+			_run(sim, 5)
+			var tried := _attacks(events)
+			var color: Color = ReachLine.segments(gap)[-1][2]
+			var expected := ReachLine.FAR if tried.is_empty() else ReachLine.ORDERS if tried[0].result == "out of reach" else ReachLine.LANDS
+			true_line = true_line and color == expected
+	out.append(["The distance line's colours match where attacks land and can start", true_line])
+
 	var failed := 0
 	for c in out:
 		failed += 0 if c[1] else 1
