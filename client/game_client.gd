@@ -385,8 +385,10 @@ func _handle(msg: Dictionary) -> void:
 					objects[object_name].set_state(msg.objects[object_name])
 			containers.merge(msg.get("containers", {}), true)
 			for e in msg.events:
-				if e.kind == "interrupted" and e.actor == me_id and not state.me.autopilot:
-					_redraft(e.cancelled)
+				if e.kind == "interrupted" and e.actor == me_id:
+					view.camera_free = false
+					if not state.me.autopilot:
+						_redraft(e.cancelled)
 				var col: Color = roster[e.actor].color if roster.has(e.actor) else Color.WHITE
 				var text := EventText.text(e, roster)
 				print("[%.1f s] %s's client: %s" % [e.t, EventText.name_of(me_id, roster), text])

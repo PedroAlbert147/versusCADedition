@@ -7,7 +7,12 @@ extends Node2D
 const SCALE := 32.0
 const K := 0.7
 const CUTOFF := 2.5
-const SEE_THROUGH := 0.3
+## The most see-through circles at once, as in the shader.
+const MAX_HOLES := 16
+## Radii in metres, and the seconds a circle takes to open or close.
+const PERSON_HOLE := 1.3
+const MOUSE_HOLE := 1.0
+const HOLE_TIME := 0.15
 const COLORS := {
 	"ground": Color(0.22, 0.25, 0.2), "wall": Color(0.6, 0.6, 0.62), "slab": Color(0.45, 0.38, 0.3),
 	"stairs": Color(0.55, 0.45, 0.32), "window": Color(0.6, 0.8, 0.95, 0.5), "crate": Color(0.5, 0.35, 0.2),
@@ -24,10 +29,17 @@ var preview: Variant = null
 var ghosts: Array[Dictionary] = []
 var show_collision := false
 var nav_polys: Array[PackedVector3Array] = []
+var _holes := {}
+var _shader := ShaderMaterial.new()
 
 
 static func project(p: Vector3) -> Vector2:
 	return Vector2(p.x, p.z - p.y * K) * SCALE
+
+
+func _ready() -> void:
+	_shader.shader = preload("res://client/see_through.gdshader")
+	material = _shader
 
 
 func _process(_delta: float) -> void:
@@ -43,17 +55,18 @@ func _draw() -> void:
 	for p in pieces:
 		if p.base < limit:
 			var front := -INF
-			for v in _footprint(p):
+			var fp := _footprint(p)
+			for v in fp:
 				front = maxf(front, v.y)
-			items.append([p.base, front, p])
+			items.append([p.base, front, p, fp, _faces(p, fp)])
 	for ch in characters:
 		if ch.pos.y < limit and (ch.id == f.id or f.seen.has(ch.id)):
 			items.append([ch.pos.y, ch.pos.z, ch])
 	items.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
-	var focus_point := project(f.pos + Vector3(0, 1.0, 0))
+	_update_holes(items)
 	for it in items:
 		if it[2] is Piece:
-			_draw_piece(it[2], focus_point)
+			_draw_piece(it[2], it[3], it[4])
 		else:
 			_draw_character(it[2])
 	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
@@ -185,18 +198,13 @@ func _footprint(p: Piece) -> PackedVector2Array:
 	return out
 
 
-func _draw_piece(p: Piece, focus_point: Vector2) -> void:
-	var fp := _footprint(p)
-	var obj: WorldObject = objects.get(p.name)
-	if obj and obj.state.get("open", false):
-		_draw_open(p, fp)
-		return
+## A piece's visible faces: [polygon, colour, whether it is the top].
+func _faces(p: Piece, fp: PackedVector2Array) -> Array:
 	var ramp: bool = WorldBuilder.piece_types()[p.type].get("shape") == "ramp"
 	var tops := [p.base if ramp else p.top, p.top, p.top, p.base if ramp else p.top]
 	var col: Color = COLORS.get(p.type, Color.GRAY)
 	var center := p.metres()
-	if WorldBuilder.piece_types()[p.type].get("upright", false) and _in_the_way(p, fp):
-		col.a *= SEE_THROUGH
+	var out := []
 	for i in 4:
 		var j := (i + 1) % 4
 		var a := fp[i]
@@ -207,35 +215,100 @@ func _draw_piece(p: Piece, focus_point: Vector2) -> void:
 		if n.y <= 0.01:
 			continue
 		var side := _poly([Vector3(a.x, p.base, a.y), Vector3(b.x, p.base, b.y), Vector3(b.x, tops[j], b.y), Vector3(a.x, tops[i], a.y)])
-		if side.size() < 3:
+		if side.size() >= 3:
+			out.append([side, col.darkened(0.35), false])
+	out.append([_poly([0, 1, 2, 3].map(func(i): return Vector3(fp[i].x, tops[i], fp[i].y))), col, true])
+	return out
+
+
+func _draw_piece(p: Piece, fp: PackedVector2Array, faces: Array) -> void:
+	var obj: WorldObject = objects.get(p.name)
+	if obj and obj.state.get("open", false):
+		_draw_open(p, fp)
+		return
+	var bits := 0
+	var circles := []
+	var keys := _holes.keys()
+	for i in mini(keys.size(), MAX_HOLES):
+		var hole: Dictionary = _holes[keys[i]]
+		if hole.size > 0.0 and _in_front(p, fp, hole):
+			bits |= 1 << i
+			circles.append(hole)
+	for f in faces:
+		var uvs := PackedVector2Array()
+		uvs.resize(f[0].size())
+		uvs.fill(Vector2(10 + bits, 0))
+		draw_colored_polygon(f[0], f[1], uvs)
+		if not f[2]:
 			continue
-		var shade := col.darkened(0.35)
-		if Geometry2D.is_point_in_polygon(focus_point, side):
-			shade.a = SEE_THROUGH
-		draw_colored_polygon(side, shade)
-	var top := _poly([0, 1, 2, 3].map(func(i): return Vector3(fp[i].x, tops[i], fp[i].y)))
-	draw_colored_polygon(top, col)
-	draw_polyline(top + PackedVector2Array([top[0]]), col.darkened(0.5), 1.0)
+		var edges := [f[0] + PackedVector2Array([f[0][0]])]
+		for hole in circles:
+			var left := []
+			for e in edges:
+				left.append_array(Geometry2D.clip_polyline_with_polygon(e, _circle(hole)))
+			edges = left
+		for e in edges:
+			draw_polyline(e, f[1].darkened(0.5), 1.0)
 
 
-## Whether a wall hides floor that matters: it stands between the viewer and the followed character's
-## side, or the mouse points at the floor behind it.
-func _in_the_way(p: Piece, fp: PackedVector2Array) -> bool:
+static func _circle(hole: Dictionary) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 24:
+		out.append(hole.at + Vector2.from_angle(TAU * i / 24) * hole.radius * hole.size * SCALE)
+	return out
+
+
+static func _corners(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+
+
+## Whether a piece is drawn over a hole's spot because it stands nearer the viewer, or above it.
+func _in_front(p: Piece, fp: PackedVector2Array, hole: Dictionary) -> bool:
+	if p.type == "ground" or hole.mouse and not WorldBuilder.piece_types()[p.type].get("upright", false):
+		return false
 	var back := INF
-	var front := -INF
-	var left := INF
-	var right := -INF
 	for v in fp:
 		back = minf(back, v.y)
-		front = maxf(front, v.y)
-		left = minf(left, v.x)
-		right = maxf(right, v.x)
-	if back > characters[focus].pos.z:
-		return true
-	if preview == null:
+	return back >= hole.pos.z or p.base > hole.pos.y + 0.5
+
+
+func _covers(item: Array, hole: Dictionary) -> bool:
+	var p: Piece = item[2]
+	if not _in_front(p, item[3], hole) or objects.has(p.name) and objects[p.name].state.get("open", false):
 		return false
-	var m := project(preview) / SCALE
-	return preview.z < back and Rect2(left, back - p.top * K, right - left, front - back + (p.top - p.base) * K).has_point(m)
+	var body := _corners(hole.body)
+	return item[4].any(func(face): return not Geometry2D.intersect_polygons(face[0], body).is_empty())
+
+
+## See-through circles in what covers a person in view, or floor the mouse points at. They open and
+## close smoothly.
+func _update_holes(items: Array) -> void:
+	var f := characters[focus]
+	var wanted := {}
+	for ch in characters:
+		if ch.id == f.id or f.seen.has(ch.id):
+			var feet := project(ch.pos)
+			wanted[ch.id] = { pos = ch.pos, at = project(ch.pos + Vector3(0, 0.85, 0)), radius = PERSON_HOLE, mouse = false,
+				body = Rect2(feet - Vector2(0.23, 1.35) * SCALE, Vector2(0.46, 1.35) * SCALE) }
+	if preview != null:
+		var spot := project(preview)
+		wanted["mouse"] = { pos = preview, at = spot, radius = MOUSE_HOLE, mouse = true, body = Rect2(spot, Vector2.ZERO).grow(1.0) }
+	var step := get_process_delta_time() / HOLE_TIME
+	for key in _holes.keys():
+		if not wanted.has(key):
+			_holes[key].size = move_toward(_holes[key].size, 0.0, step)
+			if _holes[key].size <= 0.0:
+				_holes.erase(key)
+	for key in wanted:
+		var hole: Dictionary = wanted[key]
+		var covered := items.any(func(it): return it[2] is Piece and _covers(it, hole))
+		hole.size = move_toward(_holes[key].size if _holes.has(key) else 0.0, 1.0 if covered else 0.0, step)
+		_holes[key] = hole
+	var circles := PackedVector3Array()
+	for hole in _holes.values().slice(0, MAX_HOLES):
+		circles.append(Vector3(hole.at.x, hole.at.y, hole.radius * hole.size * SCALE))
+	circles.resize(MAX_HOLES)
+	_shader.set_shader_parameter("holes", circles)
 
 
 ## An open door, as last known: a faint outline on the floor where it stood.

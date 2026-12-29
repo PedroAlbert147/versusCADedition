@@ -1,12 +1,18 @@
 class_name DebugView
 extends Node2D
 
-## Tab: follow the next character (when allowed). Mouse wheel: zoom.
+## Tab: follow the next character (when allowed). Mouse wheel: zoom. Middle drag or arrow keys: move
+## the camera, which then stays there until C or the button brings it back to the character.
 ## Space: confirm_pressed. Backspace: undo_pressed. Esc: closes the menu, or clear_pressed.
 ## Left click: ground_clicked. Right click: target_clicked on a visible character, object_clicked on
 ## something that can be acted on, otherwise look_clicked.
 ## Clicks land on the first surface under the mouse, skipping walls and what the cutaway hides.
 ## The mouse position is only a preview.
+
+const OUTSIDE := Vector2(-1, -1)
+const PAN_KEYS := { KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN }
+## Screen pixels per second.
+const PAN_SPEED := 600.0
 
 signal ground_clicked(point: Vector3)
 signal look_clicked(point: Vector3)
@@ -33,8 +39,12 @@ var sight_button := Button.new()
 var swap_panel := SwapPanel.new()
 var outline := Outline.new()
 var allow_tab := true
+var center_button := Button.new()
+## The camera was moved by hand, so it doesn't follow the character.
+var camera_free := false
+var _held := {}
 ## Where the last mouse event was, for menus opened from the interface.
-var mouse := Vector2.ZERO
+var mouse := OUTSIDE
 var _menu: Control
 
 
@@ -77,6 +87,12 @@ func _ready() -> void:
 	ui.add_child(sight_button)
 	sight_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	sight_button.position.y -= 40
+	center_button.text = "Back to my character (C)"
+	center_button.focus_mode = Control.FOCUS_NONE
+	center_button.visible = false
+	center_button.pressed.connect(func(): camera_free = false)
+	ui.add_child(center_button)
+	center_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 8)
 	outline.position = Vector2(8, 112)
 	ui.add_child(outline)
 	swap_panel.visible = false
@@ -93,10 +109,30 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not world.characters.is_empty():
+	var pan := Vector2.ZERO
+	for key in _held:
+		pan += PAN_KEYS[key]
+	if pan:
+		move_camera(pan * PAN_SPEED * delta)
+	center_button.visible = camera_free
+	world.preview = pick(mouse) if on_map() else null
+	if not world.characters.is_empty() and not camera_free:
 		camera.position = WorldView.project(world.characters[world.focus].pos)
 	shake = maxf(shake - delta, 0.0)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 14.0 * shake
+
+
+## Moves the camera by screen pixels, no further than the edge of the map.
+func move_camera(by: Vector2) -> void:
+	camera_free = true
+	camera.position += by / camera.zoom
+	var area := Rect2()
+	for p in world.pieces:
+		var size := p.size.rotated(p.rotation).abs()
+		var r := Rect2((p.metres() - size / 2) * WorldView.SCALE, size * WorldView.SCALE)
+		area = area.merge(r) if area.has_area() else r
+	if area.has_area():
+		camera.position = camera.position.clamp(area.position, area.end)
 
 
 func say(pos: Vector3, text: String, color: Color) -> void:
@@ -218,7 +254,15 @@ func character_at(screen: Vector2) -> Dictionary:
 	return {}
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VP_MOUSE_EXIT:
+		mouse = OUTSIDE
+		_held.clear()
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.pressed:
+		_held.erase(event.keycode)
 	if event is InputEventMouse:
 		mouse = event.position
 
@@ -226,6 +270,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if allow_tab and event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		world.focus = (world.focus + 1) % world.characters.size()
+		camera_free = false
 		close_menu()
 		for label in texts.get_children():
 			label.queue_free()
@@ -243,8 +288,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				confirm_pressed.emit()
 			KEY_BACKSPACE:
 				undo_pressed.emit()
-	elif event is InputEventMouseMotion:
-		world.preview = pick(event.position)
+			KEY_C:
+				camera_free = false
+			KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
+				if mouse != OUTSIDE:
+					_held[event.keycode] = true
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		move_camera(-event.relative)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
