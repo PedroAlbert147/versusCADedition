@@ -298,15 +298,16 @@ func _line() -> void:
 func _plan_word() -> Variant:
 	var words := { "undo": "undo", "clear": "clear", "confirm": "confirm", "stop waiting": "stop" }
 	for w: String in words:
-		if " ".join(_tokens.map(func(t): return t.s)) == w:
-			_pos = _tokens.size()
-			return words[w]
-	if _tokens.size() == 1:
-		for w: String in words:
-			_expect(0, w)
-	elif _tok().s == "stop":
+		_expect(0, w)
+	if "stop".begins_with(_tok().s):
 		_expect(1, "waiting")
-	return null
+	var fits := words.keys().filter(func(w):
+		var parts: PackedStringArray = w.split(" ")
+		return parts.size() == _tokens.size() and range(parts.size()).all(func(i): return parts[i].begins_with(_tokens[i].s)))
+	if fits.size() != 1 or (VERBS.keys() + ALSO.keys()).any(func(v): return v.begins_with(_tok().s)):
+		return null
+	_pos = _tokens.size()
+	return words[fits[0]]
 
 
 func _if() -> bool:
@@ -517,28 +518,23 @@ func _beyond(from: Vector3, mark: Dictionary, length: float, past: bool) -> Vari
 
 
 func _look(verb: String) -> void:
-	if verb == "face":
-		_word("at")
-	elif verb == "turn":
+	if verb == "turn":
 		_word("to")
-	if _tok().s == "at" and _tok(1).kind != "num":
+	if _tok(1).kind != "num":
 		_word("at")
-	elif _tok().kind == "end" and verb != "face":
-		_expect(_pos, "at")
 	_look_at("Look at what?")
 
 
 func _look_at(ask: String) -> void:
 	var hour: bool = _tok().kind == "num"
-	if hour or _tok().s == "at" or _is_compass() or _ended():
-		for d in Places.COMPASS:
-			_expect(_pos, d)
-		_expect(_pos, "3 o'clock", true)
-		if not _ended():
-			var way: Variant = _direction(ask, hour)
-			if not error and not _dry:
-				client.draft.add({ type = "look", at = client._draft_end() + way.step * Places.FAR, about = way.about })
-			return
+	_expect(_pos, "3 o'clock", true)
+	if hour or _tok(1).kind == "num" and _tok().kind == "word" and "at".begins_with(_tok().s) or _is_compass():
+		var way: Variant = _direction(ask, hour)
+		if not error and not _dry:
+			client.draft.add({ type = "look", at = client._draft_end() + way.step * Places.FAR, about = way.about })
+		return
+	if error:
+		return
 	var spot := _target(ask)
 	if error or _dry:
 		return
@@ -553,8 +549,20 @@ func _look_at(ask: String) -> void:
 		client.draft.add({ type = "look", at = spot.at })
 
 
+## Whether a compass direction comes next. It may be shortened, except after `at`, where things go.
 func _is_compass() -> bool:
-	return _tok().kind == "word" and Places.COMPASS.keys().any(func(d): return d == _tok().s)
+	if "at".begins_with(_tokens[_pos - 1].s):
+		return Places.COMPASS.has(_tok().s)
+	for d in Places.COMPASS:
+		_expect(_pos, d)
+	if _tok().kind != "word":
+		return false
+	var starts := func(w: String) -> bool: return w.to_lower().begins_with(_tok().s)
+	var sides := Places.COMPASS.keys().filter(starts)
+	var things := (_people().keys() + KINDS + ["nearest"]).filter(starts)
+	if not sides.is_empty() and not things.is_empty():
+		_ask_which(things + sides, _pos, _pos + 1)
+	return not sides.is_empty() and things.is_empty()
 
 
 ## { step (one metre that way), about }, or null.
@@ -746,7 +754,7 @@ func _take(verb: String) -> void:
 		takes = _items(inside, "take")
 		if error:
 			return
-	if verb == "leave" or (_sign(",") or _word("and")) and _tok().s in ["leave", "put"] or _ended() and _tokens[-1].s == ",":
+	if verb == "leave" or _sign(",") or _word("and"):
 		if verb == "take":
 			_phrase({ "leave": true }, { "put": true })
 		leaves = _items(client.carried(), "leave")
@@ -799,6 +807,8 @@ func _items(there: Array, verb: String) -> Array:
 	while error == "":
 		var count := 1
 		_expect(_pos, "2", true)
+		if verb == "take" and not out.is_empty():
+			_expect(_pos, "leave")
 		if _tok().kind == "num":
 			count = int(_tok().s)
 			if count < 1 or "." in _tok().s:
@@ -821,7 +831,9 @@ func _items(there: Array, verb: String) -> Array:
 			return out
 		out.append([count, label])
 		var next: String = _tok(1).s
-		if _tok().s in [",", "and"] and next in ["leave", "put"]:
+		var swaps: bool = next in ["leave", "put"] or next != "" and "leave".begins_with(next) \
+			and not labels.keys().any(func(l): return l.begins_with(next))
+		if verb == "take" and _tok().s in [",", "and"] and swaps:
 			return out
 		if _sign(","):
 			_word("and")

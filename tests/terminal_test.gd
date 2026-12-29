@@ -78,6 +78,10 @@ func _ready() -> void:
 	_reads("if someone is in reach: kick them. block", ["if someone is in reach [kick them] otherwise [wait]", "block"])
 	_check("Everything above that is an order is taken by the server", await _all_taken())
 
+	_reads("look e then look a bru then look w", ["look east", "look at Bruno", "look west"])
+	_reads("walk to %s while looking north" % crate, ["look north", "walk to " + crate])
+	_wrong("look nor", "Which: north", "look north")
+	_wrong("look n", "Which: nearest", "look north")
 	_wrong("punch Carla", "No one called Carla is in this match. In the match: Ana, Bruno.")
 	_wrong("stab Bruno", "No action called `stab`. Closest: punch, kick.", "punch Bruno")
 	_wrong("attack Bruno", "Which attack: punch or kick?", "punch Bruno")
@@ -118,7 +122,7 @@ func _ready() -> void:
 	client.commands.run("block")
 	client.commands.run("block then punch Carla")
 	_check("A line with a mistake leaves the draft as it was", _texts() == ["block"])
-	client.commands.run("undo")
+	client.commands.run("und")
 	_check("undo", client.draft.steps.is_empty())
 	client.commands.run("block")
 	client.commands.run("clear")
@@ -140,6 +144,23 @@ func _ready() -> void:
 	_offers("if someone hits me", [":", "and"], [])
 	_offers("if someone hits me: punch ", ["them", "Bruno"], [])
 	_offers("block ", ["then", "until"], ["punch"])
+	client.state.me.hands = Items.make("bandage")
+	client.searched["Crate"] = true
+	client.containers["Crate"] = [Items.make("knife"), Items.make("scrap_metal")]
+	for line in ["look at Bruno", "look at %s" % door, "look at 3 o'clock", "look north", "look at x5 y5 then look at Bruno",
+			"walk to %s while looking at %s then open it" % [door, door], "walk to Bruno while looking at 3 o'clock",
+			"walk to Bruno while looking north", "walk to nearest crate until I spot someone then look at them",
+			"walk 3 m north", "walk 3 m at 2 o'clock", "walk 3 m toward Bruno", "walk 2 m past %s then close it" % door,
+			"walk into reach of Bruno while looking at Bruno then punch them", "wait until Bruno is in reach for 3 s then kick Bruno",
+			"wait until someone is out of reach", "wait 2 s then block", "search each crate within 10 m then block",
+			"open each door", "search nearest crate", "search %s" % crate, "take knife and scrap metal from %s" % crate,
+			"take all knife", "take knife, leave bandage", "take knife and leave bandage in %s" % crate, "leave bandage", "take 1 knife then block", "help search", "undo", "clear", "confirm", "stop waiting",
+			"if someone attacks me and someone is in reach: block then punch them if Bruno is out of sight: look at Bruno otherwise: wait. block",
+			"if I see Bruno: look north then walk to him otherwise: search each crate"]:
+		_completes(line)
+	client.state.me.hands = {}
+	client.searched.clear()
+	client.containers.clear()
 	_check("Suggesting drafts nothing", client.draft.steps.is_empty())
 	_check("A suggestion completes the word", client.commands.suggest("pun")[0].line == "punch ")
 
@@ -285,6 +306,22 @@ func _offers(line: String, some: Array, none: Array) -> void:
 	_check("`%s` offers %s" % [line, some], fine)
 	if not fine:
 		print("      got %s" % [words])
+
+
+## However much of a word is written, the whole word is suggested.
+func _completes(line: String) -> void:
+	client.draft.clear()
+	var missing := []
+	for m in RegEx.create_from_string("(?<![\\w'])[A-Za-z][A-Za-z']+").search_all(line):
+		if m.get_string() == "him":
+			continue
+		for n in range(0, m.get_string().length()):
+			var part := line.left(m.get_start() + n)
+			if not client.commands.suggest(part).any(func(s): return s.word.to_lower().begins_with(m.get_string().to_lower())):
+				missing.append(part)
+	_check("Suggests its way through: " + line, missing.is_empty())
+	if missing:
+		print("      nothing for %s" % [missing])
 
 
 ## The server takes every step the terminal drafted.
