@@ -23,7 +23,7 @@ func _draw() -> void:
 		return
 	var view := get_viewport_rect().size
 	size = Vector2(view.x - 16, 26 + rows.size() * (LANE + GAP) + (LANE if waiting != "" else 0))
-	position = Vector2(8, view.y - size.y - 44)
+	position = Vector2(8, view.y - size.y - 84)
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.78))
 	var span := 20.0

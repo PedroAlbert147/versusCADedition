@@ -4,7 +4,8 @@ extends Node2D
 ## Tab: follow the next character (when allowed). Mouse wheel: zoom. Middle drag or arrow keys: move
 ## the camera, which then stays there until C or the button brings it back to the character.
 ## Space: confirm_pressed. Backspace: undo_pressed. Esc: closes the menu, or clear_pressed.
-## Left click: ground_clicked. Right click: target_clicked on a visible character, object_clicked on
+## Enter or /: type in the terminal; while something is written there, left click inserts what is under
+## the mouse. Left click: ground_clicked. Right click: target_clicked on a visible character, object_clicked on
 ## something that can be acted on, otherwise look_clicked.
 ## Clicks land on the first surface under the mouse, skipping walls and what the cutaway hides.
 ## The mouse position is only a preview.
@@ -38,6 +39,9 @@ var dev_button := Button.new()
 var sight_button := Button.new()
 var swap_panel := SwapPanel.new()
 var outline := Outline.new()
+var terminal := Terminal.new()
+## The coordinates under the mouse, shown while typing.
+var readout := Label.new()
 var allow_tab := true
 var center_button := Button.new()
 ## The camera was moved by hand, so it doesn't follow the character.
@@ -45,6 +49,8 @@ var camera_free := false
 var _held := {}
 ## Where the last mouse event was, for menus opened from the interface.
 var mouse := OUTSIDE
+## The view under the mouse, when several share a window.
+static var _under: DebugView
 var _menu: Control
 
 
@@ -86,13 +92,20 @@ func _ready() -> void:
 	sight_button.button_pressed = true
 	ui.add_child(sight_button)
 	sight_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
-	sight_button.position.y -= 40
+	sight_button.position.y -= 76
 	center_button.text = "Back to my character (C)"
 	center_button.focus_mode = Control.FOCUS_NONE
 	center_button.visible = false
 	center_button.pressed.connect(func(): camera_free = false)
 	ui.add_child(center_button)
 	center_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 8)
+	center_button.position.y -= 76
+	terminal.view = self
+	ui.add_child(terminal)
+	readout.add_theme_font_size_override("font_size", 11)
+	readout.add_theme_font_override("font", Terminal.font())
+	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(readout)
 	outline.position = Vector2(8, 112)
 	ui.add_child(outline)
 	swap_panel.visible = false
@@ -116,6 +129,10 @@ func _process(delta: float) -> void:
 		move_camera(pan * PAN_SPEED * delta)
 	center_button.visible = camera_free
 	world.preview = pick(mouse) if on_map() else null
+	readout.visible = terminal.has_keys() and world.preview != null
+	if readout.visible:
+		readout.text = Outline.place(world.preview)
+		readout.position = mouse + Vector2(14, 12)
 	if not world.characters.is_empty() and not camera_free:
 		camera.position = WorldView.project(world.characters[world.focus].pos)
 	shake = maxf(shake - delta, 0.0)
@@ -260,10 +277,24 @@ func _notification(what: int) -> void:
 		_held.clear()
 
 
+## What is under a screen point, as the terminal calls it.
+func _words_at(screen: Vector2) -> String:
+	var target := character_at(screen)
+	if not target.is_empty() and target.id != world.characters[world.focus].id:
+		return target.name
+	var object := object_at(screen)
+	if object and world.known.has(object):
+		return world.objects[object].label()
+	return Outline.place(pick(screen))
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed:
 		_held.erase(event.keycode)
 	if event is InputEventMouse:
+		if is_instance_valid(_under) and _under != self:
+			_under.mouse = OUTSIDE
+		_under = self
 		mouse = event.position
 
 
@@ -275,6 +306,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		for label in texts.get_children():
 			label.queue_free()
 	elif event is InputEventKey and event.pressed and not event.echo:
+		if is_instance_valid(Terminal.active) and event.keycode != KEY_F1:
+			return
 		match event.keycode:
 			KEY_ESCAPE:
 				if is_instance_valid(_menu):
@@ -288,6 +321,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				confirm_pressed.emit()
 			KEY_BACKSPACE:
 				undo_pressed.emit()
+			KEY_ENTER, KEY_KP_ENTER, KEY_SLASH:
+				if mouse != OUTSIDE:
+					terminal.focus()
+					get_viewport().set_input_as_handled()
 			KEY_C:
 				camera_free = false
 			KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
@@ -299,7 +336,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				close_menu()
-				ground_clicked.emit(pick(event.position))
+				if terminal.is_typing():
+					terminal.insert(_words_at(event.position))
+				else:
+					terminal.leave()
+					ground_clicked.emit(pick(event.position))
 			MOUSE_BUTTON_RIGHT:
 				close_menu()
 				var target := character_at(event.position)

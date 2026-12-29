@@ -57,7 +57,7 @@ func done() -> void:
 ## empty section loses its conditions, then goes.
 func undo() -> void:
 	if not is_open():
-		if steps.is_empty() or steps[-1].type != "if":
+		if steps.is_empty() or steps[-1].type != "if" or is_until(steps[-1]):
 			steps.pop_back()
 			return
 		open = steps[-1]
@@ -79,6 +79,22 @@ func undo() -> void:
 	if open.branches.is_empty():
 		steps.pop_back()
 		open = {}
+
+
+## A step that runs orders until something happens, and does nothing about it.
+static func is_until(st: Dictionary) -> bool:
+	return st.type == "if" and st.branches.size() == 1 and st.branches[0].steps.is_empty()
+
+
+## The draft as it is now, for restore().
+func copy() -> Dictionary:
+	return { steps = steps.duplicate(true), is_open = is_open(), cursor = cursor }
+
+
+func restore(from: Dictionary) -> void:
+	steps.assign(from.steps)
+	open = steps[-1] if from.is_open else {}
+	cursor = from.cursor
 
 
 func clear() -> void:

@@ -6,6 +6,8 @@ extends RefCounted
 
 var name: String
 var type: String
+## What players call it, unique within its type ("Neo"); empty for what nobody acts on.
+var handle := ""
 var centre: Vector2
 var size: Vector2
 var rotation: float
@@ -52,7 +54,7 @@ func set_state(changes: Dictionary) -> void:
 func layer() -> int:
 	var t := kind()
 	var blocking: bool = not state.get("open", false)
-	var stateful: bool = t.has("state") or t.get("lootable", false)
+	var stateful := usable()
 	var out := WorldBuilder.LAYER_PICK if stateful else 0
 	if stateful and t.blocks_movement:
 		out |= WorldBuilder.LAYER_NAV_BLOCK
@@ -107,4 +109,9 @@ static func all_open(objects: Dictionary) -> Dictionary:
 
 
 func label() -> String:
-	return type
+	return "%s %s" % [type, handle] if handle else type
+
+
+## Whether players can act on it: it has a state (a door) or holds items.
+func usable() -> bool:
+	return kind().has("state") or kind().get("lootable", false)

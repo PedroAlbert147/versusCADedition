@@ -54,7 +54,7 @@ static func could_fit(action: String, obj: WorldObject) -> bool:
 
 
 static func in_reach(action: String, obj: WorldObject, pos: Vector3) -> bool:
-	return obj.distance_to(pos) <= all()[action].get("reach", 1.0)
+	return obj.distance_to(pos) <= all()[action].get("reach", 1.0) + 0.01
 
 
 static func reaches(action: String, from: Vector3, to: Vector3, slack := 0.0) -> bool:

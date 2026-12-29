@@ -24,6 +24,8 @@ var objects := {}
 var characters: Array[Dictionary] = []
 var focus := 0
 var space: PhysicsDirectSpaceState3D
+## Names of the objects to label: those the player has seen.
+var known := {}
 var draft := {}
 var preview: Variant = null
 var ghosts: Array[Dictionary] = []
@@ -79,7 +81,19 @@ func _draw() -> void:
 		_draw_collision(limit)
 	for g in ghosts:
 		_draw_ghost(g)
+	_draw_names(limit)
 	_draw_tags(f)
+
+
+## What players call each object they have seen, over it.
+func _draw_names(limit: float) -> void:
+	for object_name in known:
+		var obj: WorldObject = objects[object_name]
+		if obj.base >= limit:
+			continue
+		var at := project(Vector3(obj.centre.x, minf(obj.top, obj.base + 1.0), obj.centre.y)) + Vector2(-40, -4)
+		draw_string_outline(Terminal.font(), at, obj.handle.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 80, 10, 4, Color(0, 0, 0, 0.8))
+		draw_string(Terminal.font(), at, obj.handle.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 80, 10, Color(0.85, 0.95, 0.85))
 
 
 ## When each queued, then drafted, step ends, at each walk's end, look's point and action's object.
@@ -185,7 +199,8 @@ func _draw_draft() -> void:
 
 func _dashed_look(from: Vector3, to: Vector3, col: Color) -> void:
 	var a := project(from)
-	var b := project(to)
+	# A look in a direction has a far point: only the way matters.
+	var b := project(to if from.distance_to(to) < 100.0 else from + (to - from).normalized() * 2.0)
 	draw_dashed_line(a, b, col, 1.5, 6.0)
 	draw_circle(b, 4.0, col)
 

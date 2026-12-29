@@ -34,6 +34,40 @@ static func until(orders: Array, when: Array) -> IfOrder:
 	return IfOrder.new([{ when = when, orders = [] }], orders)
 
 
+## Whether it only stops what it runs: then nobody knows where the character is afterwards.
+func is_until() -> bool:
+	return branches.size() == 1 and branches[0].orders.is_empty()
+
+
+## After an `until someone ...` ends, `them` in the orders behind it is that person, up to the next
+## `until someone`.
+func bind_after(rest: Array, who: int) -> void:
+	if not is_until() or not _names_someone(branches[0]):
+		return
+	for o: Order in rest:
+		if o is IfOrder:
+			_bind(o.otherwise, who)
+			for b in o.branches:
+				if not _names_someone(b):
+					_bind(b.orders, who)
+			if o.is_until() and _names_someone(o.branches[0]):
+				return
+		else:
+			_bind([o], who)
+
+
+static func _names_someone(branch: Dictionary) -> bool:
+	return branch.when.any(func(c): return c.who == SOMEONE)
+
+
+static func _bind(orders: Array, who: int) -> void:
+	for o: Order in orders:
+		if o is ActionOrder and o.target == THEM:
+			o.target = who
+		elif (o is LookOrder or o is WalkOrder) and o.look is int and o.look == THEM:
+			o.look = who
+
+
 static func wait_until(when: Array, seconds := INF) -> IfOrder:
 	return until([WaitOrder.new(seconds)], when)
 
@@ -95,11 +129,7 @@ func covers_sight(who: int) -> bool:
 ## A fired branch's orders after the delay, with `them` made a character. `ago`: how much of the
 ## delay has already passed since the event.
 func fired(branch: Dictionary, who: int, ago := 0.0) -> Array:
-	for o: Order in branch.orders:
-		if o is ActionOrder and o.target == THEM:
-			o.target = who
-		elif (o is LookOrder or o is WalkOrder) and o.look is int and o.look == THEM:
-			o.look = who
+	_bind(branch.orders, who)
 	return _prepare(branch.orders, ago) if branch.orders else []
 
 

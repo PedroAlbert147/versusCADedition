@@ -14,6 +14,10 @@ const PERSON := Color("e58cff")
 const PERSON_BG := Color("43204f")
 const WIDTH := 330
 
+## Object labels by name, and item labels by id, as this player knows them.
+static var labels := {}
+static var items := {}
+
 var text := RichTextLabel.new()
 var buttons := {}
 var _last := ""
@@ -81,11 +85,13 @@ func _section(lines: Array, steps: Array, indent: int, roster: Dictionary, draft
 			lines.append(pad + step_text(st, roster, branch if writing else -2) + _tag(st))
 			continue
 		var is_open := draft != null and is_same(st, draft.open)
+		if not is_open and Draft.is_until(st):
+			lines.append(pad + until_text(st, roster) + _tag(st.otherwise[-1] if st.otherwise else st))
+			continue
 		for i in st.branches.size():
 			var b: Dictionary = st.branches[i]
 			var here: bool = is_open and draft.cursor == i
-			var when := " and ".join(b.when.map(func(c): return (IfOrder.EVENTS.get(c.on, IfOrder.STATES.get(c.on, "%s?"))
-				% person(c.who, roster, i if is_open else -2, "someone"))))
+			var when := _when(b.when, roster, i if is_open else -2)
 			lines.append("%s%s %s:" % [pad, _head("if", i, is_open, here), when])
 			_section(lines, b.steps, indent + 1, roster, draft, i, is_open)
 			if b.steps.is_empty():
@@ -104,19 +110,64 @@ func _head(word: String, branch: int, is_open: bool, here: bool) -> String:
 	return "%s[url=go:%d]%s[/url]" % ["> " if here else "", branch, "[b]%s[/b]" % word if here else word]
 
 
+static func _when(when: Array, roster: Dictionary, branch: int) -> String:
+	return " and ".join(when.map(func(c): return (IfOrder.EVENTS.get(c.on, IfOrder.STATES.get(c.on, "%s?"))
+		% person(c.who, roster, branch, "someone"))))
+
+
+static func until_text(st: Dictionary, roster: Dictionary) -> String:
+	var when := _when(st.branches[0].when, roster, -2)
+	var steps: Array = st.otherwise
+	if steps.is_empty():
+		return "wait until " + when
+	if steps[0].type == "wait":
+		return "wait until %s%s" % [when, "" if is_inf(steps[0].seconds) else " for %.1f s" % steps[0].seconds]
+	if steps.size() == 2 and steps[0].type == "look" and steps[1].type == "walk":
+		return "%s while looking %s until %s" % [step_text(steps[1], roster), step_text(steps[0], roster).trim_prefix("look "), when]
+	return "%s until %s" % [" then ".join(steps.map(func(s): return step_text(s, roster))), when]
+
+
+static func place(p: Vector3) -> String:
+	return "x%.1f y%.1f%s" % [p.x, p.z, " h%.1f" % p.y if p.y > 0.5 else ""]
+
+
+## What the player named for a walk or look, or the spot.
+static func _named(st: Dictionary, spot: Vector3, roster: Dictionary) -> String:
+	var about: Variant = st.get("about")
+	if about is int:
+		return person(about, roster, -2, "them")
+	return labels[about] if labels.has(about) else place(spot)
+
+
+static func _swap_text(st: Dictionary) -> String:
+	var parts := []
+	for verb in ["take", "leave"]:
+		var counts := {}
+		for id in st.get(verb, []):
+			var label: String = items.get(id, "?").to_lower()
+			counts[label] = counts.get(label, 0) + 1
+		if not counts.is_empty():
+			parts.append(verb + " " + " and ".join(counts.keys().map(func(l): return l if counts[l] == 1 else "%d %s" % [counts[l], l])))
+	return "%s %s %s" % [", ".join(parts), "in" if st.get("leave", []) else "from", labels.get(st.object, st.object)]
+
+
 ## A step in the words of the terminal. `branch`: where its people's links add steps, -2 for no links.
 static func step_text(st: Dictionary, roster: Dictionary, branch := -2) -> String:
 	match st.type:
-		"walk": return "walk to x%.1f y%.1f" % [st.to.x, st.to.z]
+		"walk": return "walk to " + _named(st, st.to, roster)
 		"look":
 			if st.has("target"):
 				return "look at " + person(st.target, roster, branch, "them")
-			return "look at x%.1f y%.1f" % [st.at.x, st.at.z]
+			if st.get("about") in Places.ALL:
+				return "look " + st.about
+			return "look at " + _named(st, st.at, roster)
 		"wait": return "wait" if is_inf(st.seconds) else "wait %.1f s" % st.seconds
 		"action":
 			if st.has("target"):
 				return "%s %s" % [st.action, person(st.target, roster, branch, "them")]
-			return "%s %s" % [st.action, st.object] if st.has("object") else st.action
+			if st.action == "swap":
+				return _swap_text(st)
+			return "%s %s" % [st.action, labels.get(st.object, st.object)] if st.has("object") else st.action
 	return st.type
 
 

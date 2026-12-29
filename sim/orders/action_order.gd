@@ -8,6 +8,8 @@ var action: String
 var object := ""
 var target := -1
 var target_name := ""
+## The object as players call it, for display.
+var object_label := ""
 var elapsed := 0.0
 var landed := false
 ## For an attack: its impact has been resolved (until then a hit on the attacker still stops it).
@@ -38,7 +40,10 @@ func data() -> Dictionary:
 func start(sim: Simulation, ch: SimCharacter) -> void:
 	var why := ""
 	var what := ""
-	if object:
+	if target == THEM:
+		what = "them"
+		why = "nobody set it off"
+	elif object:
 		var obj: WorldObject = sim.objects[object]
 		what = obj.label()
 		if not Actions.in_reach(action, obj, ch.pos):
@@ -107,7 +112,7 @@ func recovering() -> bool:
 
 func describe() -> String:
 	if object:
-		return "%s %s" % [action, object]
+		return "%s %s" % [action, object_label if object_label else object]
 	if target == THEM:
 		return action + " them"
 	if target >= 0:

@@ -27,7 +27,7 @@ func open(container: String, contents: Array, carried: Array) -> void:
 	_leave.clear()
 	var box := VBoxContainer.new()
 	add_child(box)
-	_title(box, "In the %s (as you last saw it)" % container)
+	_title(box, "In %s (as you last saw it)" % container)
 	if contents.is_empty():
 		_note(box, "nothing")
 	for item in contents:

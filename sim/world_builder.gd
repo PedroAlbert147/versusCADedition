@@ -12,6 +12,12 @@ const LAYER_PICK := 8
 ## Pieces that block movement in some state (doors): the navmesh always treats them as closed.
 const LAYER_NAV_BLOCK := 16
 
+## Names for objects a player can act on, one list per kind (see _give_names).
+const HANDLES := ["Axel", "Berg", "Cypher", "Dozer", "Ellster", "Flux", "Ghost", "Hamann", "Ion", "Jax",
+	"Kid", "Link", "Maggie", "Neo", "Onyx", "Proxy", "Quark", "Roland", "Soren", "Tyndall", "Umbra",
+	"Vector", "Wick", "Xeno", "Yen", "Zee"]
+const ROMAN := ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+
 static var _types := {}
 
 
@@ -38,7 +44,32 @@ static func build(map: Node, parent: Node3D, objects := {}) -> Dictionary:
 		obj.body.set_meta("object", obj.name)
 		chunks[key].add_child(obj.body)
 		objects[obj.name] = obj
+	_give_names(objects)
 	return chunks
+
+
+## Names every object that can be acted on, the same for everyone since it depends only on the map.
+## Handed out scrambled, so a name doesn't tell how many there are; repeats get a numeral.
+static func _give_names(objects: Dictionary) -> void:
+	var kinds := {}
+	for obj: WorldObject in objects.values():
+		if obj.usable():
+			kinds.get_or_add(obj.type, []).append(String(obj.name))
+	for kind in kinds:
+		var list: Array = kinds[kind]
+		list.sort()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("%s:%s" % [kind, ",".join(list)])
+		var pool := HANDLES.duplicate()
+		for i in range(pool.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var other: String = pool[j]
+			pool[j] = pool[i]
+			pool[i] = other
+		for i in list.size():
+			var round_no := floori(float(i) / pool.size())
+			var numeral: String = ROMAN[round_no] if round_no < ROMAN.size() else str(round_no)
+			objects[list[i]].handle = (pool[i % pool.size()] + " " + numeral).strip_edges()
 
 
 static func pieces(node: Node) -> Array[Piece]:

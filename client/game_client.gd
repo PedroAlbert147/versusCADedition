@@ -11,6 +11,8 @@ const SMOOTHING := 12.0
 const WAITS := [0.2, 0.5, 1.0, 2.0]
 ## Walking into reach stops this far inside the distance at which a hit lands.
 const REACH_MARGIN := 0.05
+## Walking to an object stops this far from it.
+const BESIDE := 0.45
 
 var peer := ENetMultiplayerPeer.new()
 var view := DebugView.new()
@@ -25,6 +27,13 @@ var nav_ready := false
 var show_ghosts := false
 ## What each searched container held when last near it (name: items).
 var containers := {}
+var searched := {}
+## Objects seen at some time, which can be named, and those in sight now (names).
+var known := {}
+var in_sight := []
+## Where each other person was last seen.
+var last_seen := {}
+var commands := Commands.new(self)
 ## The match clock as the client estimates it between updates, for fight timings.
 var clock := 0.0
 var _shown := {}
@@ -35,6 +44,8 @@ func connect_to(address: String, port := GameServer.PORT) -> Error:
 	add_child(view)
 	view.allow_tab = false
 	view.ground_clicked.connect(_draft_walk)
+	view.terminal.commands = commands
+	view.terminal.confirmed.connect(_confirm)
 	view.look_clicked.connect(func(p): draft.add({ type = "look", at = p }))
 	view.target_clicked.connect(_on_target)
 	view.object_clicked.connect(_on_object)
@@ -69,11 +80,11 @@ func _person_menu(id: int, who: String, at: Variant, screen: Vector2) -> void:
 	var spot: Vector3 = _draft_end() if at == null else at
 	var entries := [["Look at %s" % who, func(): draft.add({ type = "look", at = spot, target = id })]]
 	if at != null:
-		entries.append(["Walk to %s" % who, func(): _draft_walk(_approach(spot))])
+		entries.append(["Walk to %s" % who, func(): _draft_walk(_approach(spot), id)])
 		var stop: Variant = _into_reach(spot)
 		if stop != null:
 			entries.append(["Walk into reach of %s" % who, func(): _draft_walk(stop)])
-	for a in Actions.on_character(_draft_end(), spot, draft.in_branch()):
+	for a in Actions.on_character(_draft_end(), spot, _unchecked()):
 		var action: String = a
 		entries.append(["%s %s" % [Actions.all()[a].label, who],
 			func(): draft.add({ type = "action", action = action, target = id, at = _draft_end() })])
@@ -139,14 +150,14 @@ func _pick_trigger(add: Callable, no_events: bool, subject: Array, screen: Vecto
 func _on_object(object_name: String, screen: Vector2) -> void:
 	var obj: WorldObject = objects[object_name]
 	var at := obj.point()
-	var entries := [["Look at the %s" % obj.label(), func(): draft.add({ type = "look", at = at })]]
-	for a in Actions.available(obj, _predicted(obj), _draft_end(), draft.in_branch()):
+	var entries := [["Look at %s" % obj.label(), func(): draft.add({ type = "look", at = at, about = object_name })]]
+	for a in Actions.available(obj, _predicted(obj), _draft_end(), _unchecked()):
 		var action: String = a
 		if action == "swap":
 			if containers.has(object_name):
-				entries.append(["%s the %s..." % [Actions.all()[a].label, obj.label()], func(): _open_swap(object_name)])
+				entries.append(["%s %s..." % [Actions.all()[a].label, obj.label()], func(): _open_swap(object_name)])
 			continue
-		entries.append(["%s the %s" % [Actions.all()[a].label, obj.label()],
+		entries.append(["%s %s" % [Actions.all()[a].label, obj.label()],
 			func(): draft.add({ type = "action", action = action, object = object_name, at = at })])
 	view.show_menu(screen, entries)
 
@@ -154,15 +165,12 @@ func _on_object(object_name: String, screen: Vector2) -> void:
 ## The swap panel for a searched container; its choice becomes one drafted swap.
 func _open_swap(object_name: String) -> void:
 	var obj: WorldObject = objects[object_name]
-	var carried: Array = [] if state.me.hands.is_empty() else [state.me.hands]
-	for p in state.me.pockets:
-		carried.append_array(p.items)
 	for c in view.swap_panel.chosen.get_connections():
 		view.swap_panel.chosen.disconnect(c.callable)
 	view.swap_panel.chosen.connect(func(take, leave):
 		if not (take.is_empty() and leave.is_empty()):
 			draft.add({ type = "action", action = "swap", object = object_name, at = obj.point(), take = take, leave = leave }))
-	view.swap_panel.open(obj.label(), containers[object_name], carried)
+	view.swap_panel.open(obj.label(), containers[object_name], carried())
 
 
 ## An object's properties as they will be after the queued and drafted actions on it.
@@ -194,15 +202,86 @@ func _on_dev(option: String, on: bool) -> void:
 	send({ type = "dev", see_all = show_ghosts or view.timeline.visible })
 
 
-func _draft_walk(to: Vector3) -> void:
-	if not nav_ready or state.is_empty():
-		return
-	var from := _draft_end()
-	var doors := WorldObject.passable(objects, WorldObject.all_open(objects) if draft.in_branch() else _changes())
-	if not Nav.reachable(world, from, to, doors):
+func _draft_walk(to: Vector3, about: Variant = null) -> void:
+	if nav_ready and not state.is_empty() and not _try_walk(to, about):
 		view.say(to, "can't go there", Color(1, 0.5, 0.5))
-		return
-	draft.add({ type = "walk", to = to, path = Nav.path(world, from, to, doors) })
+
+
+## Sketches a walk if a route leads there. `about`: what the player named as its place, if anything.
+func _try_walk(to: Vector3, about: Variant = null) -> bool:
+	if not nav_ready or state.is_empty() or not Nav.reachable(world, _draft_end(), to, _doors()):
+		return false
+	var step := { type = "walk", to = to, path = Nav.path(world, _draft_end(), to, _doors()) }
+	if about != null:
+		step.about = about
+	draft.add(step)
+	return true
+
+
+## The doors a sketched walk may use.
+func _doors() -> Array:
+	return WorldObject.passable(objects, WorldObject.all_open(objects) if _unchecked() else _changes())
+
+
+## Whether the next step can't be checked: in a branch or after an `until`, nobody knows where the
+## character will be.
+func _unchecked() -> bool:
+	return draft.in_branch() or draft.steps.any(Draft.is_until) or state.me.get("orders", []).any(Draft.is_until)
+
+
+func _route(to: Vector3) -> float:
+	return Order.path_length(Nav.path(world, _draft_end(), to, _doors()))
+
+
+## The spot beside an object with the shortest route, or null.
+func _beside(obj: WorldObject) -> Variant:
+	var spots := obj.sides(BESIDE)
+	if not obj.kind().get("openable", false):
+		spots.clear()
+		for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var off := (way * (obj.size / 2 + Vector2.ONE * BESIDE)).rotated(obj.rotation)
+			spots.append(obj.point() + Vector3(off.x, 0, off.y))
+	var best: Variant = null
+	for spot in spots:
+		if Nav.reachable(world, _draft_end(), spot, _doors()) and (best == null or _route(spot) < _route(best)):
+			best = spot
+	return best
+
+
+func sees(id: int) -> bool:
+	return state.others.any(func(c): return c.id == id)
+
+
+func carried() -> Array:
+	var out: Array = [] if state.me.hands.is_empty() else [state.me.hands]
+	for p in state.me.pockets:
+		out.append_array(p.items)
+	return out
+
+
+## The height of the floor the character is on.
+func floor_height() -> float:
+	return state.me.pos.y if not state.is_empty() else 0.0
+
+
+## How many more orders fit after the draft.
+func queue_room() -> int:
+	return GameServer.MAX_QUEUE - _count(draft.steps) - _count(state.me.orders)
+
+
+static func _count(steps: Array) -> int:
+	var n := steps.size()
+	for st in steps:
+		if st.type == "if":
+			n += _count(st.otherwise)
+			for b in st.branches:
+				n += b.when.size() + _count(b.steps)
+	return n
+
+
+## Which way the character will face when the draft ends.
+func _draft_facing() -> float:
+	return _draft_view().get("face", state.me.facing)
 
 
 ## After an interrupt: the cancelled steps come back as the draft, ahead of anything already
@@ -238,7 +317,7 @@ func _redraft(cancelled: Array) -> void:
 func _readd(st: Dictionary) -> bool:
 	if st.type == "walk":
 		var before := draft.current().size()
-		_draft_walk(st.to)
+		_draft_walk(st.to, st.get("about"))
 		return draft.current().size() > before
 	var step := st.duplicate()
 	if step.type == "action" and not step.has("at"):
@@ -290,11 +369,10 @@ func _into_reach(at: Vector3) -> Variant:
 	var from := _draft_end()
 	if not nav_ready or Actions.connects("unarmed", from, at):
 		return null
-	var doors := WorldObject.passable(objects, WorldObject.all_open(objects) if draft.in_branch() else _changes())
 	var near := _approach(at)
-	if not Nav.reachable(world, from, near, doors):
+	if not Nav.reachable(world, from, near, _doors()):
 		return null
-	var path := Nav.path(world, from, near, doors)
+	var path := Nav.path(world, from, near, _doors())
 	var limit := Actions.hit_range("unarmed") - REACH_MARGIN
 	for i in range(1, path.size()):
 		var steps := maxi(ceili(path[i - 1].distance_to(path[i]) / 0.02), 1)
@@ -328,8 +406,7 @@ func _update_reach(shown: Array[Dictionary]) -> void:
 
 
 func _can_walk(to: Vector3) -> bool:
-	return nav_ready and Nav.reachable(world, _draft_end(), to,
-		WorldObject.passable(objects, WorldObject.all_open(objects) if draft.in_branch() else _changes()))
+	return nav_ready and Nav.reachable(world, _draft_end(), to, _doors())
 
 
 func _reach_to(start: Vector3, others: Array) -> bool:
@@ -371,6 +448,9 @@ func _handle(msg: Dictionary) -> void:
 				map = load(path).instantiate()
 				WorldBuilder.build(map, world, objects)
 				view.world.pieces = WorldBuilder.pieces(map)
+				view.world.known = known
+				for object_name in objects:
+					Outline.labels[object_name] = objects[object_name].label()
 				view.world.objects = objects
 				view.world.space = world.get_world_3d().direct_space_state
 				_bake()
@@ -383,7 +463,17 @@ func _handle(msg: Dictionary) -> void:
 			for object_name in msg.get("objects", {}):
 				if objects.has(object_name):
 					objects[object_name].set_state(msg.objects[object_name])
+					known[object_name] = true
+			in_sight = msg.get("objects", {}).keys()
 			containers.merge(msg.get("containers", {}), true)
+			for object_name in msg.get("containers", {}):
+				searched[object_name] = true
+				for item in msg.containers[object_name]:
+					Outline.items[item.id] = Items.label(item)
+			for item in carried():
+				Outline.items[item.id] = Items.label(item)
+			for c in msg.others:
+				last_seen[c.id] = c.pos
 			for e in msg.events:
 				if e.kind == "interrupted" and e.actor == me_id:
 					view.camera_free = false
@@ -468,6 +558,7 @@ func _draft_view() -> Dictionary:
 	for st in state.me.steps:
 		at.ends = maxf(at.ends, st.ends)
 	_sketch(draft.steps, at, out, false)
+	out.face = at.face
 	return out
 
 
@@ -517,7 +608,7 @@ func _sketch(steps: Array, at: Dictionary, out: Dictionary, branch: bool) -> voi
 		if d.type != "wait" or not is_inf(d.seconds):
 			d.ends = at.ends
 			d.plus = branch
-			if d.type != "wait":
+			if d.type != "wait" and d.get("about") not in Places.ALL:
 				out.tags.append([d.get("to", d.get("at")), at.ends, branch])
 		if not branch:
 			out.steps.append({ text = text, seconds = seconds, ends = at.ends })

@@ -104,6 +104,11 @@ func watching() -> bool:
 	return watch != null and queue.any(func(o): return watch.running.has(o))
 
 
+## An `until` is queued or running, so where the character will be after it can't be told.
+func unsure() -> bool:
+	return queue.any(func(o): return o is IfOrder and o.is_until()) or watching() and watch.is_until()
+
+
 ## Running a wait with no limit, the one confirmed order a player may call off.
 func waiting_endlessly() -> bool:
 	return not queue.is_empty() and queue[0] is WaitOrder and is_inf(queue[0].left)
@@ -142,6 +147,7 @@ func fire(sim: Simulation, happened := [], only := "") -> bool:
 	var fired := watch
 	var mine := queue.filter(func(o): return fired.running.has(o))
 	var rest := queue.filter(func(o): return not fired.running.has(o))
+	fired.bind_after(rest, found.who)
 	queue = _stop(mine) + fired.fired(found.branch, found.who, found.ago) + rest
 	watch = null
 	move_dir = Vector3.ZERO
@@ -206,11 +212,17 @@ func _draft_steps(sim: Simulation, orders: Array, waits := false) -> Array:
 				if at != null:
 					out.append(_look_step(o.look, at))
 			look = o.look
-			out.append({ type = "walk", to = o.target })
+			var walk := { type = "walk", to = o.target }
+			if o.about != null:
+				walk.about = o.about
+			out.append(walk)
 		elif o is LookOrder:
 			var at: Variant = _look_point(sim, o.look)
 			if at != null:
-				out.append(_look_step(o.look, at))
+				var turn := _look_step(o.look, at)
+				if o.about != null:
+					turn.about = o.about
+				out.append(turn)
 			look = o.look
 		elif o is ActionOrder:
 			var step := { type = "action", action = o.action }
@@ -339,7 +351,7 @@ func steps(sim: Simulation) -> Array:
 			label = o.target
 			extra = { looks = true }
 		elif o is LookOrder:
-			label = o.look if o.look is Vector3 else null
+			label = o.look if o.look is Vector3 and o.about not in Places.ALL else null
 			extra = { looks = true }
 		elif o is ActionOrder:
 			label = sim.objects[o.object].point() if o.object else e[1]

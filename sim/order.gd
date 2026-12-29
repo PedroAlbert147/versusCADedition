@@ -16,6 +16,8 @@ var seq := 0
 var began := 0.0
 ## Seconds of the last step left for the next order.
 var spare := 0.0
+## What the player named as its place or direction (object name, character id or words), only for showing it.
+var about: Variant = null
 
 
 func start(_sim: Simulation, _ch: SimCharacter) -> void:

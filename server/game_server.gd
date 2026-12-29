@@ -106,7 +106,7 @@ func _handle(from: int, msg: Dictionary) -> void:
 			if not steps is Array:
 				return
 			var ctx := { waypoint = _last_waypoint(ch), changes = {}, look = null, look_name = "",
-				branch = false, nested = false, room = MAX_QUEUE - ch.queue.size() }
+				branch = false, nested = false, loose = ch.unsure(), room = MAX_QUEUE - ch.queue.size() }
 			var last: Order = null
 			for o in ch.planned():
 				if o is LookOrder or o is WalkOrder:
@@ -128,7 +128,7 @@ func _handle(from: int, msg: Dictionary) -> void:
 
 ## Steps from a client as orders, or null if any can't be ordered (the client is told which). `ctx`
 ## is what the steps before leave behind: waypoint, look, object changes, room in the queue. In a
-## conditional's branch nobody knows where the character will be, so reach and sight aren't checked;
+## conditional's branch, and after an `until` (`loose`), nobody knows where the character will be, so reach and sight aren't checked;
 ## a step that turns out impossible fails when it runs.
 func _orders(from: int, ch: SimCharacter, steps: Array, ctx: Dictionary) -> Variant:
 	var out := []
@@ -139,14 +139,16 @@ func _orders(from: int, ch: SimCharacter, steps: Array, ctx: Dictionary) -> Vari
 		var to = step.get("to")
 		var at = step.get("at")
 		var target = step.get("target")
+		var unsure: bool = ctx.branch or ctx.loose
 		match step.get("type"):
 			"walk":
-				var doors: Dictionary = WorldObject.all_open(sim.objects) if ctx.branch else ctx.changes
+				var doors: Dictionary = WorldObject.all_open(sim.objects) if unsure else ctx.changes
 				if not (to is Vector3 and to.is_finite()) or not sim.reachable(ctx.waypoint, to, doors):
 					outbox[from].append({ t = sim.time, kind = "refused", actor = ch.id, pos = to if to is Vector3 else ch.pos })
 					return null
 				var o := WalkOrder.new(to, ctx.look, ctx.look_name)
 				o.changes = ctx.changes.duplicate(true)
+				o.about = _about(ch, step)
 				out.append(o)
 				ctx.waypoint = to
 			"look":
@@ -154,15 +156,17 @@ func _orders(from: int, ch: SimCharacter, steps: Array, ctx: Dictionary) -> Vari
 					return null
 				ctx.look = at
 				ctx.look_name = ""
-				if ctx.branch and target is int and target == Order.THEM:
+				if unsure and target is int and target == Order.THEM:
 					ctx.look = target
 					ctx.look_name = "them"
-				elif target is int and (ch.seen.has(target) or ctx.branch and _is_other(ch, target)):
+				elif target is int and (ch.seen.has(target) or unsure and _is_other(ch, target)):
 					ctx.look = target
 					ctx.look_name = sim.characters[target].name
-				out.append(LookOrder.new(ctx.look, ctx.look_name))
+				var o := LookOrder.new(ctx.look, ctx.look_name)
+				o.about = _about(ch, step)
+				out.append(o)
 			"action":
-				var o := _action(ch, step, ctx.waypoint, ctx.branch)
+				var o := _action(ch, step, ctx.waypoint, unsure)
 				if o == null:
 					outbox[from].append({ t = sim.time, kind = "cant_act", actor = ch.id, pos = ch.pos,
 						action = str(step.get("action")), object = "that", why = "not possible from there" })
@@ -180,6 +184,7 @@ func _orders(from: int, ch: SimCharacter, steps: Array, ctx: Dictionary) -> Vari
 				var o = null if ctx.nested else _conditional(from, ch, step, ctx)
 				if o == null:
 					return null
+				ctx.loose = ctx.loose or o.is_until()
 				out.append(o)
 			_:
 				return null
@@ -230,6 +235,14 @@ func _valid_when(ch: SimCharacter, when: Variant) -> bool:
 	return events <= 1
 
 
+## What the player named for a walk or look, if it is something they may name; it only comes back to them.
+func _about(ch: SimCharacter, step: Dictionary) -> Variant:
+	var about = step.get("about")
+	if about is int and _is_other(ch, about) or about is String and (sim.objects.has(about) or about in Places.ALL):
+		return about
+	return null
+
+
 func _is_other(ch: SimCharacter, id: int) -> bool:
 	return id >= 0 and id < sim.characters.size() and id != ch.id
 
@@ -246,6 +259,7 @@ func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3, anywhere := 
 			var obj = sim.objects.get(step.get("object"))
 			if obj is WorldObject and (Actions.could_fit(action, obj) if anywhere else Actions.in_reach(action, obj, waypoint)):
 				var o := ActionOrder.new(action, obj.name)
+				o.object_label = obj.label()
 				if action == "swap":
 					var take = step.get("take", [])
 					var leave = step.get("leave", [])

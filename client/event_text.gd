@@ -26,10 +26,10 @@ static func text(e: Dictionary, roster: Dictionary) -> String:
 				"blocked": return "%s %s %s's %s (%d vs %d)" % [whom, e.defended_with + "s", who, e.action, e.defence, e.attack]
 				"missed": return "%s's %s misses %s (natural 1)" % [who, e.action, whom]
 			return "%s's %s: %s out of reach" % [who, e.action, whom]
-		"cant_act": return "%s can't %s the %s: %s" % [who, e.action, e.object, e.why]
+		"cant_act": return "%s can't %s %s: %s" % [who, e.action, e.object, e.why]
 		"searched":
 			var found: Array = e.found
-			return "%s searches the %s: %s" % [who, e.object, ", ".join(found) if found else "nothing"]
+			return "%s searches %s: %s" % [who, e.object, ", ".join(found) if found else "nothing"]
 		"swapped":
 			var parts := []
 			if e.took: parts.append("takes " + ", ".join(e.took))

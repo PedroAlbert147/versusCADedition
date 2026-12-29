@@ -293,12 +293,12 @@ func door_between(from: Vector3, to: Vector3) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
-## Objects with a state that a character sees, or is close enough to touch.
+## Objects to act on that a character sees, or is close enough to touch: their state by name.
 func known_objects(ch: SimCharacter) -> Dictionary:
 	var space := get_world_3d().direct_space_state
 	var out := {}
 	for obj: WorldObject in objects.values():
-		if obj.state.is_empty():
+		if not obj.usable():
 			continue
 		if obj.distance_to(ch.pos) < 1.5 or Perception.can_see_object(space, ch.pos, ch.facing, 30.0 * ch.stats.perception, obj):
 			out[obj.name] = obj.state.duplicate()
