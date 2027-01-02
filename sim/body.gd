@@ -3,8 +3,10 @@ extends RefCounted
 
 ## A simulated body (numbers in data/body.json). Wounds bleed by blood pressure and clot; lost blood
 ## makes the heart race, then the pressure fall; blows daze the brain, and a bleed inside the skull
-## presses on it. Passing out, waking and dying are what comes of that. Only the server has it.
+## presses on it. Every wound adds to the shock. Passing out, waking and dying are what comes of that. Only the server has it.
 
+## What losing blood down to a share of the normal amount does, for the report.
+const STAGES := [[0.85, "turned pale from blood loss"], [0.7, "lost nearly a third of their blood, heart racing"], [0.6, "critically low on blood"]]
 const SIDES := ["left", "right"]
 
 static var _data := {}
@@ -17,6 +19,13 @@ var pulse: float = data().pulse
 var pressure: float = data().pressure
 var adrenaline := 0.0
 var daze := 0.0
+## The body's reaction to being hurt: every wound adds to it, and it fades. Winded, weak, then out.
+var shock := 0.0
+## All the harm done, which hardly fades. Past a limit the heart wears out, faster the more there is.
+var trauma := 0.0
+## Died because the heart wore out, not from any one wound.
+var gave_out := false
+var failing := false
 var skull := 0.0
 ## How conscious, 0 to 1 (a bit more with adrenaline), and how much blood the brain gets, 0 to 1.
 var mind := 1.0
@@ -32,6 +41,9 @@ var clock := 0.0
 var wounds := []
 ## What happened to it: [seconds, text].
 var history := []
+## The same, and each wound and worsening, with the vital signs then, for the report: t, text, wound
+## (its index or -1), care (whether it is treatment), blood, pulse.
+var events := []
 var _holding := 0.0
 
 
@@ -61,15 +73,23 @@ func hurt(rng: RandomNumberGenerator, kind: String, part: String, side := "front
 	return injure(rng, pool[_weighted(rng, odds)], kind, part, from == "back", force / (1.0 + 0.1 * (tough - 4)))
 
 
+## The entry of data/body.json for a wound, by name.
+static func harm_named(kind: String, part: String, name: String) -> Dictionary:
+	return data().harm[kind][part].filter(func(h): return h.name == name)[0]
+
+
 func injure(rng: RandomNumberGenerator, harm: Dictionary, kind: String, part: String, back := false, force := 1.0) -> Dictionary:
 	var spot: Dictionary = data().spots[part.get_slice(" ", 1) if " " in part else part]
 	var w := { kind = kind, part = part, back = back, x = rng.randf_range(spot.x[0], spot.x[1]) * (-1 if part.begins_with("left") else 1),
 		h = rng.randf_range(spot.h[0], spot.h[1]), flow = 0.0, internal = false, loss = 0.0, fades = false, swelling = 0.0,
-		clot = 0.0, press = 0.0, lost = 0.0, now = 0.0, at = clock, by = "", with = "", bandaged = false, treated = false }
+		clot = 0.0, press = 0.0, lost = 0.0, now = 0.0, at = clock, by = "", with = "", defence = false, bandaged = false, treated = false }
 	w.merge(harm, true)
 	wounds.append(w)
+	_record("", wounds.size() - 1)
 	daze += harm.get("daze", 0.0) * force
-	heart = minf(heart, harm.get("heart", 1.0))
+	shock += harm.get("shock", 0.0) * force
+	trauma += (harm.get("daze", 0.0) + harm.get("shock", 0.0)) * force
+	heart *= harm.get("heart", 1.0)
 	adrenaline = 1.0
 	return w
 
@@ -89,32 +109,61 @@ func step(dt: float, active := false) -> void:
 	if dead:
 		return
 	var d := data()
+	var before: float = blood / d.blood
 	var stroke := maxf(pow(maxf((blood / d.blood - d.collapse_fill) / (1.0 - d.collapse_fill), 0.0), 1.5) * heart, 0.01)
 	pressure = d.pressure * stroke * minf(1.0 / stroke, 3.22) * (1.0 + 0.1 * adrenaline)
 	pulse = minf(d.pulse * clampf(1.0 / stroke / 1.3, 1.0, 2.3) * (1.0 + 0.25 * adrenaline), d.max_pulse)
 	for w in wounds:
 		_step_wound(w, dt, active)
 	blood = minf(blood + d.regrow * dt / 60.0, d.blood)
+	for stage in STAGES:
+		if before >= stage[0] and blood / d.blood < stage[0]:
+			_record(stage[1])
 	daze *= exp(-dt / d.concussion_fades)
+	shock *= exp(-dt / d.shock_fades)
 	adrenaline *= exp(-dt / d.adrenaline_fades)
 	supply = clampf((pressure - skull - d.faint_pressure) / (d.clear_pressure - d.faint_pressure), 0.0, 1.0)
-	mind = supply * maxf(0.0, 1.0 - daze) + (0.1 * adrenaline if supply > 0.0 else 0.0)
+	mind = supply * maxf(0.0, 1.0 - daze - shock) + (0.1 * adrenaline if supply > 0.0 else 0.0)
 	if awake and mind < d.out_below:
 		awake = false
 		note("passed out")
 	elif not awake and mind > d.awake_above:
 		awake = true
 		note("came round")
+	_wear_heart(dt)
+	if dead:
+		return
 	_holding = maxf(_holding - dt, 0.0)
 	if supply > 0.0:
 		starved = maxf(starved - dt, 0.0)
 	else:
+		if starved == 0.0:
+			_record("no blood reaching the brain")
 		starved += dt * (d.hold_slows if _holding > 0.0 else 1.0)
 	if starved > d.brain_lasts:
-		dead = true
-		pulse = 0.0
-		died_at = clock
-		note("died")
+		_die()
+
+
+func _die() -> void:
+	awake = false
+	dead = true
+	pulse = 0.0
+	died_at = clock
+	note("died")
+
+
+func _wear_heart(dt: float) -> void:
+	var d := data()
+	var over: float = trauma - d.trauma_limit
+	if over > 0.0:
+		if not failing:
+			failing = true
+			_record("heart failing under so many wounds")
+		heart -= over * d.trauma_wears * dt
+	trauma *= exp(-dt / d.trauma_fades)
+	if heart < d.heart_stops:
+		gave_out = over > 0.0
+		_die()
 
 
 func _step_wound(w: Dictionary, dt: float, active: bool) -> void:
@@ -133,8 +182,23 @@ func _step_wound(w: Dictionary, dt: float, active: bool) -> void:
 	blood -= w.now / 60000.0 * dt
 
 
-func note(text: String) -> void:
+func note(text: String, care := false) -> void:
 	history.append([clock, text])
+	_record(text, -1, care)
+
+
+func _record(text: String, wound := -1, care := false) -> void:
+	events.append({ t = clock, text = text, wound = wound, care = care, blood = blood, pulse = pulse })
+
+
+## The same body, to run ahead without touching this one.
+func copy() -> Body:
+	var out := Body.new()
+	for p in get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and p.name != "_data":
+			var value: Variant = get(p.name)
+			out.set(p.name, value.duplicate(true) if value is Array else value)
+	return out
 
 
 ## How steady they are, 0 (about to pass out) to 1.
@@ -229,4 +293,5 @@ func treat(w: Dictionary, worked: bool) -> void:
 	w.press = data().surgery
 	w.swelling = 0.0
 	w.loss *= 0.5
+	trauma *= 0.7
 	blood = minf(blood + data().fluids, data().blood)

@@ -12,7 +12,7 @@ signal button_pressed(what: String)
 ## `someone` and `them`, and nothing else.
 const PERSON := Color("e58cff")
 const PERSON_BG := Color("43204f")
-const WIDTH := 330
+const WIDTH := 310
 
 ## Object labels by name, and item labels by id, as this player knows them.
 static var labels := {}
@@ -65,7 +65,6 @@ func update(confirmed: Array, draft: Draft, roster: Dictionary, endless := false
 	if now != _last:
 		_last = now
 		text.text = now
-		reset_size()
 	var writing := draft.is_open()
 	buttons["if"].text = "+ If..." if writing else "If..."
 	buttons["and"].visible = draft.in_branch()

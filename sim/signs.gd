@@ -53,6 +53,10 @@ static func feelings(b: Body) -> Array:
 		out.append("the room is spinning")
 	elif b.daze > 0.15:
 		out.append("your ears are ringing")
+	if b.shock > 0.4:
+		out.append("your body won't obey you")
+	elif b.shock > 0.15:
+		out.append("you can't catch your breath")
 	if b.supply < 0.7:
 		out.append("you're cold and everything is going dark")
 	elif b.blood < Body.data().blood * 0.75:
@@ -74,6 +78,8 @@ static func outside(ch: SimCharacter) -> Array:
 	var out := []
 	if minf(b.limb("left leg"), b.limb("right leg")) < 0.75:
 		out.append("limping")
+	if b.shock > 0.3:
+		out.append("doubled over")
 	if b.vigor() < 0.6:
 		out.append("unsteady")
 	if b.blood < Body.data().blood * 0.75:

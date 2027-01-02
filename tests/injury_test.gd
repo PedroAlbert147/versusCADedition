@@ -57,7 +57,12 @@ func _ready() -> void:
 	_run(21)
 	var found: Array = events.filter(func(e): return e.kind == "checked")
 	_check("Checking tells: no pulse", not found.is_empty() and found[0].found[0].contains("no pulse") and found[0].to == [ana.id])
-	print(Autopsy.report(bruno))
+	print(Autopsy.plain(bruno))
+	_check("The report names the cause and the time", Autopsy.cause(bruno.body).what == "blood loss" and Autopsy.report(bruno).head.contains("deceased"))
+	var blood := ana.body.blood
+	ana.body.injure(sim.rng, Body.harm_named("cut", "leg", "cut thigh artery"), "cut", "left leg")
+	_check("The outlook sees death coming and leaves the body as it was", Autopsy.report(ana).text.contains("will be dead")
+		and ana.body.blood == blood and ana.body.events.size() == 1 and not ana.body.dead)
 
 	_reset()
 	_injure(bruno, "cut thigh artery")
@@ -92,6 +97,10 @@ func _ready() -> void:
 	sim.order(ana, ActionOrder.new("stow"))
 	_run(10)
 	_check("Stowing puts it back", ana.hands.is_empty() and ana.carried().has(knife))
+
+	_check("Bare hands below Fighting 7: blocks cost only shallow arm cuts", _block_stabs(6, false) == ["shallow arm cut"])
+	_check("Fighting 7 blocks clean", _block_stabs(7, false) == [])
+	_check("Something in the hands blocks clean", _block_stabs(4, true) == [])
 
 	var worked := [0, 0]
 	for i in 200:
@@ -134,6 +143,32 @@ func _ready() -> void:
 	_reset()
 	_check("A bandage, a medic kit and a knife fit in the pockets", ["bandage", "medic_kit", "knife"].all(func(t): return ana.place(Items.make(t)) not in ["", "hands"]))
 	print("Injury test: %d/%d passed" % [total - failed, total])
+
+
+## The different wounds left by stabs that a guard stopped.
+func _block_stabs(fighting: int, armed: bool) -> Array:
+	var names := {}
+	var blocked := 0
+	for i in 200:
+		_reset()
+		bruno.stats.fighting = fighting
+		ana.hands = Items.make("knife")
+		if armed:
+			bruno.hands = Items.make("knife")
+		var guard := ActionOrder.new("block")
+		sim.order(bruno, guard)
+		_run(3)
+		sim.resolve_attack(ana, ActionOrder.new("stab", bruno.id))
+		var e: Dictionary = events.filter(func(x): return x.kind == "attack")[0]
+		if e.result != "blocked":
+			continue
+		blocked += 1
+		if bruno.stunned() or bruno.body.wounds.any(func(w): return not w.part.ends_with(" arm")):
+			names["reached the body"] = true
+		for w in bruno.body.wounds:
+			names[w.name] = true
+	bruno.stats.fighting = 4
+	return names.keys() if blocked > 20 else ["too few blocks"]
 
 
 func _injure(ch: SimCharacter, name: String) -> void:

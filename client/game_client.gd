@@ -38,7 +38,7 @@ var commands := Commands.new(self)
 ## The match clock as the client estimates it between updates, for fight timings.
 var clock := 0.0
 var _shown := {}
-## The last check or report: [text, match time it goes].
+## The last check: [text, match time it goes].
 var checkup := ["", 0.0]
 
 
@@ -208,8 +208,8 @@ func _on_dev(option: String, on: bool) -> void:
 		"collision":
 			view.world.show_collision = on
 		"report", "give":
-			if option == "report" and is_inf(checkup[1]):
-				checkup = ["", 0.0]
+			if option == "report" and view.report.visible:
+				view.report.hide()
 			else:
 				send({ "type": "dev", option: true })
 			return
@@ -493,7 +493,7 @@ func _handle(msg: Dictionary) -> void:
 		"roster":
 			roster = msg.roster
 		"report":
-			checkup = [msg.text, INF]
+			view.report.open(msg.reports, me_id)
 		"state":
 			state = msg
 			view.world.blood.append_array(msg.blood)

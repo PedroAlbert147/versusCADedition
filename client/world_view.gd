@@ -13,6 +13,9 @@ const MAX_HOLES := 16
 const PERSON_HOLE := 1.3
 const MOUSE_HOLE := 1.0
 const HOLE_TIME := 0.15
+const BLOOD := Color(0.45, 0.05, 0.05)
+## Out of view, where the darkness drawn over it would hide the normal colour.
+const BLOOD_REMEMBERED := Color(0.95, 0.12, 0.12)
 const COLORS := {
 	"ground": Color(0.22, 0.25, 0.2), "wall": Color(0.6, 0.6, 0.62), "slab": Color(0.45, 0.38, 0.3),
 	"stairs": Color(0.55, 0.45, 0.32), "window": Color(0.6, 0.8, 0.95, 0.5), "crate": Color(0.5, 0.35, 0.2),
@@ -71,14 +74,17 @@ func _draw() -> void:
 			items.append([ch.pos.y, ch.pos.z, ch])
 	items.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
 	_update_holes(items)
+	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
+	var lit := _cone(f, outline)
 	for it in items:
 		if it[2] is Piece:
 			_draw_piece(it[2], it[3], it[4])
 		elif it[2] is Vector3:
-			draw_circle(project(it[2]), 2.5, Color(0.45, 0.05, 0.05))
+			var at := project(it[2])
+			var seen := lit.is_empty() or Geometry2D.is_point_in_polygon(at, lit)
+			draw_circle(at, 2.5, BLOOD if seen else BLOOD_REMEMBERED)
 		else:
 			_draw_character(it[2])
-	var outline := Perception.cone_outline(space, f.pos, f.facing, f.fov, int(f.fov)) if space else PackedVector3Array()
 	_draw_darkness(f, outline)
 	_draw_plans(f)
 	_draw_draft()
@@ -389,7 +395,7 @@ func _draw_character(ch: Dictionary) -> void:
 	_draw_marks(ch)
 	var dir := Vector2.from_angle(ch.facing)
 	if not ch.get("down", false):
-		draw_line(feet, project(ch.pos + Vector3(dir.x, 0, dir.y) * 0.8), ch.color, 3.0)
+		draw_line(feet, project(ch.pos + Vector3(dir.x, 0, dir.y) * 0.8), ch.color, 1.5)
 	if ch.get("holding", ""):
 		var hand := project(body_point(ch, 0.25, 0.9, 0.2))
 		draw_line(hand, hand + Vector2(5, -6), Color(0.9, 0.95, 1.0), 2.5)
@@ -419,12 +425,19 @@ func _draw_darkness(ch: Dictionary, outline: PackedVector3Array) -> void:
 		draw_colored_polygon(PackedVector2Array([eye, far.call(a), far.call(b)]), dark)
 
 
-func _draw_cone(ch: Dictionary, outline: PackedVector3Array) -> void:
+## What the character sees, as an area on the screen; empty when there is no outline.
+func _cone(ch: Dictionary, outline: PackedVector3Array) -> PackedVector2Array:
 	if outline.is_empty():
-		return
-	var h: float = ch.pos.y
+		return PackedVector2Array()
 	var pts := PackedVector2Array([project(ch.pos)])
 	for p in outline:
-		pts.append(project(Vector3(p.x, h, p.z)))
+		pts.append(project(Vector3(p.x, ch.pos.y, p.z)))
+	return pts
+
+
+func _draw_cone(ch: Dictionary, outline: PackedVector3Array) -> void:
+	var pts := _cone(ch, outline)
+	if pts.is_empty():
+		return
 	pts.append(pts[0])
 	draw_polyline(pts, Color(1, 0.9, 0.4, 0.8), 1.5)

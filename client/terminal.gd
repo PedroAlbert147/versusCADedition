@@ -79,6 +79,11 @@ func _ready() -> void:
 	box.add_child(edit)
 
 
+## Only as tall as what it shows, from the bottom up.
+func _process(_delta: float) -> void:
+	offset_top = offset_bottom - get_combined_minimum_size().y
+
+
 ## Whether keys go to the command line.
 func has_keys() -> bool:
 	return edit.has_focus()
@@ -168,8 +173,6 @@ func _links(words: Array) -> String:
 func _show(text: String) -> void:
 	info.text = text
 	info.visible = text != ""
-	# Shrinks back to the bottom when there is less to show.
-	set_deferred("size", Vector2(size.x, 0))
 
 
 func _use(i: int) -> void:

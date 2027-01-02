@@ -95,7 +95,7 @@ func _handle(from: int, msg: Dictionary) -> void:
 			if id is int and id >= 0 and id < sim.characters.size():
 				sim.characters[id].brain = Brain.new() if msg.get("on") else null
 			if msg.get("report"):
-				_send(from, { type = "report", text = "\n\n".join(sim.characters.map(Autopsy.report)) })
+				_send(from, { type = "report", reports = sim.characters.map(Autopsy.report) })
 			if msg.get("give") and ch.hands.is_empty():
 				for type in ["bandage", "medic_kit", "knife"]:
 					ch.place(Items.make(type))

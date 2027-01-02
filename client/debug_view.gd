@@ -28,7 +28,7 @@ var fight := FightView.new()
 var reach := ReachLine.new()
 var feed := RichTextLabel.new()
 var shake := 0.0
-## Signs of injuries, the player's own and of those in view, and the last check or report.
+## Signs of injuries, the player's own and of those in view, and the last check.
 var condition := RichTextLabel.new()
 var out := OutView.new()
 var camera := Camera2D.new()
@@ -42,6 +42,7 @@ var dev_button := Button.new()
 var sight_button := Button.new()
 var swap_panel := SwapPanel.new()
 var outline := Outline.new()
+var report := ReportPanel.new()
 var terminal := Terminal.new()
 ## The coordinates under the mouse, shown while typing.
 var readout := Label.new()
@@ -110,22 +111,20 @@ func _ready() -> void:
 	sight_button.toggle_mode = true
 	sight_button.button_pressed = true
 	ui.add_child(sight_button)
-	sight_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
-	sight_button.position.y -= 76
+	sight_button.position = Vector2(8, 88)
 	center_button.text = "Back to my character (C)"
 	center_button.focus_mode = Control.FOCUS_NONE
 	center_button.visible = false
 	center_button.pressed.connect(func(): camera_free = false)
 	ui.add_child(center_button)
-	center_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 8)
-	center_button.position.y -= 76
+	center_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 8)
+	center_button.position.y = 88
 	terminal.view = self
 	ui.add_child(terminal)
 	readout.add_theme_font_size_override("font_size", 11)
 	readout.add_theme_font_override("font", Terminal.font())
 	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(readout)
-	outline.position = Vector2(8, 112)
 	ui.add_child(outline)
 	swap_panel.visible = false
 	ui.add_child(swap_panel)
@@ -138,6 +137,7 @@ func _ready() -> void:
 	dev.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dev.offset_right = -56
 	dev.offset_bottom = -8
+	ui.add_child(report)
 
 
 func _process(delta: float) -> void:
@@ -147,6 +147,7 @@ func _process(delta: float) -> void:
 	if pan:
 		move_camera(pan * PAN_SPEED * delta)
 	center_button.visible = camera_free
+	_place_outline()
 	world.preview = pick(mouse) if on_map() else null
 	readout.visible = terminal.has_keys() and world.preview != null
 	if readout.visible:
@@ -156,6 +157,16 @@ func _process(delta: float) -> void:
 		camera.position = WorldView.project(world.characters[world.focus].pos)
 	shake = maxf(shake - delta, 0.0)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 14.0 * shake
+
+
+## The draft sits in the bottom left corner, above whatever else is open there, and grows upwards.
+func _place_outline() -> void:
+	var bottom := terminal.position.y
+	for other: Control in [timeline, dev]:
+		if other.visible:
+			bottom = minf(bottom, other.position.y)
+	outline.reset_size()
+	outline.position = Vector2(8, bottom - outline.size.y - 6)
 
 
 ## Moves the camera by screen pixels, no further than the edge of the map.
@@ -331,6 +342,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if is_instance_valid(_menu):
 					close_menu()
+				elif report.visible:
+					report.hide()
 				else:
 					clear_pressed.emit()
 			KEY_F1:

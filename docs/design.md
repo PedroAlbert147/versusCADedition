@@ -186,12 +186,14 @@ Each character runs one queue of orders, one at a time (2026-12-21) if one ends,
   - Where a hit lands comes from the move and the situation (side, pose), with some chance. No aiming at body parts: choosing the move is the aiming, and a subsystem would add complexity and balance problems.
   - Injuries are part of the show: later drawn on the sprite where they landed (not only pre-drawn hurt sprites), with a very slight screen shake and sound. The first version uses placeholders and will be overhauled with the art.
   - **A simulated body decides the outcome (Pedro, 2026-12-29), not tables of odds or timers:** blood volume, heart rate, blood pressure, clotting per wound, concussion and pressure inside the skull run in the background. Passing out, waking up and dying are what happens when the brain gets too little blood or too hard a knock. Chance only decides what a hit damages (which vessel or organ, how deep). A quick prototype gave believable, playable times (untreated thigh artery: out at about 2 min, dead at 3.5; five quick punches to the head: out for about 20 s).
-  - The end-of-match reveal reads like a medical or autopsy report: wounds, blood lost, what happened when, cause of death.
+  - **Shock (2027-01-02):** every wound also jolts the body, by how bad it is and how hard it came. It adds up, fades in under a minute, and with daze lowers consciousness: first winded and weak, then out. Regular people (all stats 4) hit once a second go down after about 5 punches, 4 kicks or 4 stabs, and hardly ever after one. This is damage, not the pain rule.
+  - **Damage adds up (2027-01-02):** shock fades, but the harm behind it hardly does. Past a limit the heart wears out, faster with every wound, so stab after stab kills in seconds however slowly each one bleeds. Stabs to the heart also add up. Surgery takes some of the harm away. Stabs on someone on the ground go deeper: about 8 or 9, one a second, kill (17 felt too many), like kicks.
+  - The end-of-match reveal reads like a medical or autopsy report: cause of death, a written opinion, vital signs, wounds by region with a body chart, treatment, and what happened when with blood and pulse. One person at a time, with a tab for each (2027-01-02). For the living it says what would happen if they were left like that.
   - Knife attacks (`stab`) are in the first version; a bandage presses on one's own or someone else's wound. Nobody can tell dead from unconscious at a glance: it takes getting close and checking (`check`, about 2 s, also on oneself).
   - An unconscious player gets a dark screen, muffled sounds from the side they come from, their own real heartbeat, and blurred glimpses when close to waking. Only someone close to death gets a "Hold on" button, which buys time (about a minute more); a regular knockout never shows it. Orders given meanwhile wait until they wake; waking takes 2 s to stand.
   - Treatment: a bandage (4 s, used up) presses on the worst open wound; it does nothing for bleeding inside, whose only clue is getting worse. A medic kit (10 s, 15 s on oneself, used up) treats the worst wound of any kind and replaces some blood. Severe wounds treated on oneself work about 1 time in 5, and a failure makes the wound worse. Intellect moves the odds a little and makes signs clearer; a diagnosis skill for high Intellect comes later.
-  - A knife must be drawn to stab (`draw`, `stow`, 1 s each); everyone in view sees it in the hand. A block stops a stab like any melee attack (placeholder: no cut on the arms).
-  - `someone` in a conditional never means a person on the ground. Bodies on the ground don't block the way. Blood drips on the floor and stays as a trail.
+  - A knife must be drawn to stab (`draw`, `stow`, 1 s each); everyone in view sees it in the hand. **Blocking a blade with empty hands (Pedro, 2027-01-02):** a block that holds always stops the stab, but below Fighting 7 it costs a shallow cut on an arm; from Fighting 7 it is clean. A successful defence never lets the blade reach the body. With something in the hands it is clean (placeholder).
+  - `someone` in a conditional never means a person on the ground. Bodies on the ground don't block the way. Blood drips on the floor and stays as a trail. Players remember the drops they have seen, which stay visible when they look away.
   - Numbers, all placeholders, are in `data/body.json` (the body and what each hit can damage) and `data/actions.json` (where each move lands and how hard). `tests/body_test` prints the course of typical injuries, to judge changes.
   - The match goes on whatever happens, even with everyone dead; the dead no longer affect it (nobody waits for their orders). The real end condition is more complicated and out of scope for now.
   - Luck (the attacker's against the target's) tilts how serious the damage is; Force hits harder and Durability resists being dazed.
@@ -360,7 +362,7 @@ These topics are not designed yet.
 - [ ] **Tiebreak roll:** its modifiers.
 - [ ] **Action durations:** values per action, and how stats change them.
 - [ ] **Expertises:** when they apply, with no referee to decide.
-- [ ] **Damage:** tuning the injury numbers by playing; the pain rule (free hit after several good reads); the diagnosis skill; whether blocking a knife cuts the arms.
+- [ ] **Damage:** tuning the injury numbers by playing; the pain rule (free hit after several good reads); the diagnosis skill.
 - [ ] **Items:** crafting, item effects, clothing changes, soft or hard weight limit (hard cap for now).
 - [x] **Movement:** gridless, click-to-move, look orders (2026-12-20, looking revised 2026-12-21).
 - [ ] **Director:** which events it can fire, and when.
@@ -381,6 +383,8 @@ Newest first.
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2027-01-02 | Shock: wounds add up quickly and fade | Pedro's playtest: people were tougher than professional boxers; punches took about 10 hits and kicks never knocked anyone out |
+| 2027-01-02 | Blocking a knife with empty hands: shallow arm cut below Fighting 7, clean from 7 | Pedro's passive tied to Fighting. Three levels were rejected (harder to balance), and so were body cuts on a successful defence |
 | 2026-12-29 | Self-surgery is allowed but rarely works; "Hold on" only close to death; a knife must be drawn first | Desperate options fit the film feeling; a regular knockout should give no hint; a drawn knife is a warning others can see |
 | 2026-12-29 | No health points: hidden injuries, shown only as signs that are usually right; hits land by move and situation | Pedro wants film-like tension over subtracting a bar; rejected: the rulebook's health and d6 body part, aiming at body parts (complexity, balance) |
 | 2026-12-28 | Reach shows as one segmented distance line, near reach only | Pedro's idea; circles around characters would pollute the view as more indicators come |

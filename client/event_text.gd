@@ -23,7 +23,8 @@ static func text(e: Dictionary, roster: Dictionary) -> String:
 			var whom := name_of(e.target, roster)
 			match e.result:
 				"hit": return "%s's %s hits %s: %s (%d)" % [who, e.action, whom, e.part, e.attack]
-				"blocked": return "%s %s %s's %s (%d vs %d)" % [whom, e.defended_with + "s", who, e.action, e.defence, e.attack]
+				"blocked": return "%s %s %s's %s (%d vs %d)%s" % [whom, e.defended_with + "s", who, e.action, e.defence, e.attack,
+					", %s cut" % e.cut if e.has("cut") else ""]
 				"missed": return "%s's %s misses %s (natural 1)" % [who, e.action, whom]
 			return "%s's %s: %s out of reach" % [who, e.action, whom]
 		"cant_act": return "%s can't %s %s: %s" % [who, e.action, e.object, e.why]

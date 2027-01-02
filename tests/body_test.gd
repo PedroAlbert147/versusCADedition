@@ -47,6 +47,24 @@ func _ready() -> void:
 	_check("From the left, only the left arm is in the way", parts.has("left arm") and not parts.has("right arm"))
 	_check("Hits to the back never reach the heart", range(3000).all(func(_i):
 		return Body.new().hurt(rng, "cut", "torso", "back").name != "stab wound to the heart"))
+	for move in ["punch", "kick", "stab"]:
+		var hits := _hits_to_drop(move)
+		print("%s, one a second: half are down after %d, 1 in 10 by %d, 9 in 10 by %d; %d%% by the first" % [
+			move.capitalize(), hits[500], hits[100], hits[900], hits.filter(func(n): return n == 1).size() / 10])
+		_check("Regular people go down after a few %s hits, seldom after one" % move, hits[500] in range(3, 7) and hits[900] <= 10 and hits[80] > 1)
+	var deaths := []
+	for i in 200:
+		var x := Body.new()
+		var n := 0
+		while not x.dead and n < 200:
+			n += 1
+			x.hurt(rng, "cut", Body.pick_part(rng, Actions.all().stab.down.aims, "front"), "front", Actions.all().stab.down.force)
+			for k in 10:
+				x.step(0.1)
+		deaths.append(n)
+	deaths.sort()
+	print("Stabbed on the ground, one a second: half are dead by %d, 9 in 10 by %d" % [deaths[100], deaths[180]])
+	_check("Nobody lives through stab after stab", deaths[100] in range(6, 12) and deaths[180] <= 14)
 	var outcomes := [0, 0]
 	for i in 300:
 		var x := Body.new()
@@ -78,6 +96,23 @@ func _course(title: String, harms: Array, then := {}, hold := false) -> Body:
 	return b
 
 
+## How many hits in a row from the front it takes to drop someone, over 1000 tries, sorted.
+func _hits_to_drop(move: String) -> Array:
+	var out := []
+	var data: Dictionary = Actions.all()[move]
+	for i in 1000:
+		var x := Body.new()
+		var n := 0
+		while x.awake and n < 40:
+			n += 1
+			x.hurt(rng, data.harm, Body.pick_part(rng, data.aims, "front"), "front", data.force)
+			for k in 10:
+				x.step(0.1, true)
+		out.append(n)
+	out.sort()
+	return out
+
+
 func _bandage(b: Body) -> void:
 	var w := b.to_bandage()
 	if w:
@@ -95,7 +130,7 @@ func _report(b: Body) -> String:
 	var ch := SimCharacter.new()
 	ch.name = "Bruno"
 	ch.body = b
-	return Autopsy.report(ch)
+	return Autopsy.plain(ch)
 
 
 func _check(text: String, ok: bool) -> void:

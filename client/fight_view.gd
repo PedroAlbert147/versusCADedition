@@ -64,7 +64,7 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 						own_hit.emit()
 				"blocked":
 					text = "BLOCKED"
-					sub = "%d vs %d" % [e.defence, e.attack]
+					sub = "%d vs %d" % [e.defence, e.attack] + (" · %s cut" % e.cut if e.has("cut") else "")
 					guards = guards.filter(func(g): return g.id != e.target)
 				"missed":
 					text = "MISS"
@@ -84,7 +84,7 @@ func add(e: Dictionary, roster: Dictionary) -> bool:
 func _log(e: Dictionary, roster: Dictionary) -> void:
 	var col := { hit = HIT, blocked = GUARD }.get(e.result, MISS) as Color
 	var result: String = { hit = ("GUARD BROKEN, " if e.has("defence") else "") + "HIT " + e.get("part", ""),
-		blocked = "BLOCKED", missed = "MISS", }.get(e.result, "OUT OF REACH")
+		blocked = "BLOCKED" + (", %s cut" % e.cut if e.has("cut") else ""), missed = "MISS", }.get(e.result, "OUT OF REACH")
 	var rolls := "%d vs %d" % [e.defence, e.attack] if e.has("defence") else ("%d" % e.attack if e.has("attack") else "")
 	lines.push_front("[color=#888]%.1f[/color]  %s [color=#aaa]%s[/color] %s  [color=#%s]%s[/color]  [color=#888]%s[/color]" % [
 		e.t, _name(e.actor, roster), e.action, _name(e.target, roster), col.to_html(false), result, rolls])

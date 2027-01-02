@@ -9,6 +9,8 @@ extends Control
 ## The window size at which everything has its normal size; larger windows enlarge it.
 const NORMAL_SIZE := Vector2(1280, 660)
 
+var map_path := "res://maps/test_house.tscn"
+var row := HBoxContainer.new()
 var server := GameServer.new()
 var clients: Array[GameClient] = []
 
@@ -20,11 +22,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(server)
 	server.sim.decision_time = INF
-	var err: Error = await server.start("res://maps/test_house.tscn")
+	var err: Error = await server.start(map_path)
 	if err != OK:
 		push_error("Server failed to start: %s" % error_string(err))
 		return
-	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(row)
 	for i in 2:
@@ -44,6 +45,10 @@ func _ready() -> void:
 		clients.append(client)
 		while client.me_id < 0:
 			await get_tree().process_frame
+	_begin()
+
+
+func _begin() -> void:
 	clients[1].send({ type = "dev", autopilot = clients[1].me_id, on = true })
 	clients[1].send({ type = "orders", steps = [
 		{ type = "walk", to = Vector3(7, 0, 7.2) },
@@ -53,8 +58,13 @@ func _ready() -> void:
 		{ type = "walk", to = Vector3(15, 0, 4) }] })
 
 
-func _fit(port: SubViewport) -> void:
+## How much larger than normal everything is drawn.
+func _grow() -> float:
 	var grow := Vector2(get_window().size) / NORMAL_SIZE
-	var to := Vector2i(Vector2(port.size) / maxf(minf(grow.x, grow.y), 1.0))
+	return maxf(minf(grow.x, grow.y), 1.0)
+
+
+func _fit(port: SubViewport) -> void:
+	var to := Vector2i(Vector2(port.size) / _grow())
 	if port.size_2d_override != to:
 		port.size_2d_override = to

@@ -308,6 +308,7 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 		if defence >= attack:
 			e.result = "blocked"
 			guard.ended = true
+			_cut_guard(attacker, target, o, guard, e)
 			emit_event("attack", attacker, e, to)
 			return
 	elif die == 1:
@@ -334,6 +335,20 @@ func resolve_attack(attacker: SimCharacter, o: ActionOrder, tiebreak: Variant = 
 		if not target.fire(self, [{ on = "hits", who = attacker.id, ago = 0.0 }], "hits"):
 			interrupt(target, "hit")
 		target.stun_left = maxf(target.stun_left, e.stun)
+
+
+## A guard that holds with empty hands still costs a cut on an arm against a blade, unless the
+## defender's stat is high enough. It never reaches the body, interrupts or stuns.
+func _cut_guard(attacker: SimCharacter, target: SimCharacter, o: ActionOrder, guard: ActionOrder, e: Dictionary) -> void:
+	var bare: Dictionary = guard.data().get("bare", {})
+	if bare.is_empty() or not target.hands.is_empty() or o.data().harm != bare.harm \
+			or target.stats[guard.data().roll.stat] >= bare.clean_from:
+		return
+	e.cut = Body.SIDES[rng.randi_range(0, 1)] + " arm"
+	var wound := target.body.injure(rng, Body.harm_named(bare.harm, "arm", bare.wound), bare.harm, e.cut)
+	wound.by = attacker.name
+	wound.with = o.action
+	wound.defence = true
 
 
 ## Where an attack on someone comes from: front, back, left or right; by chance when they lie down.
@@ -445,7 +460,7 @@ func do_bandage(ch: SimCharacter, o: ActionOrder) -> void:
 	var w := who.body.to_bandage()
 	if w:
 		who.body.bandage(w)
-		who.body.note("%s bandaged by %s" % [w.part, ch.name])
+		who.body.note("%s bandaged by %s" % [w.part, ch.name], true)
 		_use_up(ch, "bandage")
 	emit_event("bandaged", ch, { target = who.id, part = w.get("part", "") })
 
@@ -460,7 +475,7 @@ func do_treat(ch: SimCharacter, o: ActionOrder) -> void:
 		var chance := 0.2 if who == ch and Body.severe(w) else 0.85
 		e.worked = rng.randf() < chance + 0.05 * (ch.stats.intellect - 4)
 		who.body.treat(w, e.worked)
-		who.body.note("%s treated by %s, %s" % [w.part, ch.name, "it held" if e.worked else "made worse"])
+		who.body.note("%s treated by %s, %s" % [w.part, ch.name, "it held" if e.worked else "made worse"], true)
 		_use_up(ch, "medic_kit")
 	emit_event("treated", ch, e)
 
