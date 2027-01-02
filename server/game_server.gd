@@ -264,13 +264,16 @@ func _action(ch: SimCharacter, step: Dictionary, waypoint: Vector3, anywhere := 
 		return null
 	var item = step.get("item")
 	if Actions.acts_on(action, "item"):
-		for carried in ch.carried():
-			if item is int and carried.id == item:
-				var o := ActionOrder.new(action)
-				o.item = item
-				o.item_label = Items.label(carried)
-				return o
-		return null
+		if not item is int:
+			return null
+		# It may come from a container by then; if it doesn't, the order fails when it runs.
+		var o := ActionOrder.new(action)
+		o.item = item
+		o.item_label = "that"
+		for it in sim.objects.values().reduce(func(all, obj): return all + (obj.contents if obj.contents else []), ch.carried()):
+			if it.id == item:
+				o.item_label = Items.label(it)
+		return o
 	var on := "object" if step.has("object") else "character" if step.has("target") else "self"
 	if not Actions.acts_on(action, on):
 		return null

@@ -253,8 +253,15 @@ func _draft_steps(sim: Simulation, orders: Array, waits := false) -> Array:
 				step.object = o.object
 			elif o.target != -1:
 				step.target = o.target
+			if waits:
+				step.merge(_roll_state(o))
 			out.append(step)
 	return out
+
+
+## What the chance of an order that runs or waits depends on: its penalty, and whether it is decided.
+func _roll_state(o: ActionOrder) -> Dictionary:
+	return { penalty = o.penalty, past = o.struck or o.landed and o.data().has("does") }
 
 
 func _look_point(sim: Simulation, look: Variant) -> Variant:
@@ -341,6 +348,7 @@ func snapshot(sim: Simulation) -> Dictionary:
 	if stunned():
 		said.push_front(_stun_text())
 	return {
+		odds = Odds.table(sim, self) if body.awake else {},
 		orders = pending(sim, queue, true), endless = waiting_endlessly(), hands = hands.duplicate(), pockets = pockets.duplicate(true),
 		weight = Items.weight(carried()), weight_limit = weight_limit(),
 		tracking = track_id, steps = steps(sim), autopilot = brain != null, stop_on_sight = stop_on_sight,
@@ -382,8 +390,11 @@ func steps(sim: Simulation) -> Array:
 		elif o is ActionOrder:
 			label = sim.objects[o.object].point() if o.object else e[1]
 			extra = { action = o.action }
+			extra.merge(_roll_state(o))
 			if o.object:
 				extra.object = o.object
+			elif o.target != -1:
+				extra.target = o.target
 		var step := { text = o.describe(), seconds = e[0], ends = t, at = label }
 		step.merge(extra)
 		out.append(step)

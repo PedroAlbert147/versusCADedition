@@ -60,6 +60,10 @@ var _it := ""
 var _them := NOBODY
 ## Where orders go: "" at the top, "branch" or "otherwise" inside a conditional.
 var _section := ""
+## The action steps drafted by this line: [step, token position of its verb].
+var _written := []
+## Where the order being read starts, as Foresight sees it.
+var _worlds := []
 
 
 func _init(for_client: GameClient) -> void:
@@ -70,12 +74,41 @@ func _init(for_client: GameClient) -> void:
 func run(line: String) -> bool:
 	_start(line, false)
 	var before := client.draft.copy()
+	var old := _parts(client.draft.steps)
 	_line()
+	if error == "":
+		_foresee(old)
 	if error == "" and client.queue_room() < 0:
 		_refuse("That's too long: a queue holds %d orders." % GameServer.MAX_QUEUE)
 	if error:
 		client.draft.restore(before)
 	return error == ""
+
+
+## Every step and branch in a list of steps, at any depth.
+static func _parts(steps: Array) -> Array:
+	var out := []
+	for st in steps:
+		out.append(st)
+		if st.type == "if":
+			out.append_array(_parts(st.otherwise))
+			for b in st.branches:
+				out.append(b)
+				out.append_array(_parts(b.steps))
+	return out
+
+
+## Refuses a line that adds something bound to fail.
+func _foresee(old: Array) -> void:
+	for p in Foresight.problems(client):
+		if old.any(func(st): return is_same(st, p.step)):
+			continue
+		var ways := []
+		for w in _written:
+			if is_same(w[0], p.step) and p.why == "no blade in hand" and Foresight.carried(p.worlds).any(func(i): return Items.info(i).has("blade")):
+				ways = [["draw knife first", _swap(w[1], w[1] + 1, "draw knife then stab")]]
+		_refuse(Foresight.text(p, client), ways)
+		return
 
 
 ## What can come next: [{ word, line (with the word filled in), example (not to be filled in) }].
@@ -115,6 +148,7 @@ func _start(line: String, dry: bool) -> void:
 	reply = ""
 	_it = ""
 	_them = NOBODY
+	_written = []
 	_section = ""
 	if client.draft.is_open():
 		_section = "branch" if client.draft.in_branch() else "otherwise"
@@ -422,13 +456,11 @@ func _order() -> void:
 		"punch", "kick", "stab": _attack(verb, from)
 		"check", "bandage", "treat": _care(verb, from)
 		"draw": _draw()
-		"stow":
-			if client._unchecked() or _dry or client.lacks("stow") == "":
-				_add({ type = "action", action = "stow", at = client._draft_end() } if not _dry else {})
-			else:
-				_refuse("You hold nothing.")
+		"stow": _add({ type = "action", action = "stow", at = client._draft_end() } if not _dry else {})
 		"block": _add({ type = "action", action = "block", at = client._draft_end() } if not _dry else {})
 		_: _act(verb, from)
+	if not _dry and error == "" and not client.draft.current().is_empty():
+		_written.append([client.draft.current()[-1], from])
 
 
 func _add(step: Dictionary) -> void:
@@ -656,10 +688,6 @@ func _attack(action: String, from: int) -> void:
 	var who: Variant = _person("%s whom?" % action.capitalize())
 	if error or _dry:
 		return
-	if action == "stab" and not client._unchecked() and client.lacks(action):
-		_refuse("You need a knife in your hand to stab.", [["draw knife first", _swap(from, from + 1, "draw knife then stab")]] \
-			if client.carried().any(func(i): return Items.info(i).has("blade")) else [])
-		return
 	_aim(action, who, from)
 
 
@@ -674,10 +702,7 @@ func _care(action: String, from: int) -> void:
 	var who: Variant = null if self_too else _person("%s whom? A person, or `yourself`." % action.capitalize())
 	if error or _dry:
 		return
-	var missing := client.lacks(action)
-	if missing and not client._unchecked():
-		_refuse("You have %s." % missing)
-	elif self_too:
+	if self_too:
 		_add({ type = "action", action = action, at = client._draft_end() })
 	else:
 		_aim(action, who, from)
@@ -685,9 +710,17 @@ func _care(action: String, from: int) -> void:
 
 func _draw() -> void:
 	var labels := {}
-	for item in client.carried():
-		if item != client.hands():
-			labels[Items.label(item).to_lower()] = item.id
+	for item in _carried():
+		labels[Items.label(item).to_lower()] = item.id
+	for w in _worlds:
+		# What is in the hand in every world can't be drawn, unless there is another like it.
+		if _worlds.all(func(o): return o.who.hands.get("id") == w.who.hands.get("id")) and not w.who.hands.is_empty():
+			var label := Items.label(w.who.hands).to_lower()
+			var other := _carried().filter(func(i): return i.id != w.who.hands.id and Items.label(i).to_lower() == label)
+			if other:
+				labels[label] = other[0].id
+			else:
+				labels.erase(label)
 	var item: Variant = _phrase(labels)
 	if error:
 		return
@@ -698,9 +731,21 @@ func _draw() -> void:
 		_add({ type = "action", action = "draw", item = item, at = client._draft_end() })
 
 
+## What the character may carry when the next order starts; while only suggesting, also what they
+## could have taken.
+func _carried() -> Array:
+	_worlds = Foresight.here(client)
+	var out := Foresight.carried(_worlds)
+	if _dry:
+		for box in client.containers:
+			out.append_array(client.containers[box])
+	return out
+
+
 ## Drafts an action on someone, who must be in view and close enough.
 func _aim(action: String, who: int, from: int) -> void:
-	if who >= 0 and not client._unchecked():
+	# A missing item matters more than the place: Foresight will say so.
+	if who >= 0 and not client._unchecked() and client.lacks(action) == "":
 		if not client.sees(who):
 			_refuse("You can't see %s." % _name(who))
 			return
@@ -804,8 +849,9 @@ func _each(action: String, fitting: Array) -> void:
 func _take(verb: String) -> void:
 	var boxes := client.containers.keys().filter(func(n): return client.searched.has(n))
 	var inside := []
+	var mine := _carried()
 	for n in boxes:
-		inside.append_array(client.containers[n])
+		inside.append_array(Foresight.inside(_worlds, n))
 	var takes := []
 	var leaves := []
 	if verb == "take":
@@ -815,7 +861,7 @@ func _take(verb: String) -> void:
 	if verb == "leave" or _sign(",") or _word("and"):
 		if verb == "take":
 			_phrase({ "leave": true }, { "put": true })
-		leaves = _items(client.carried(), "leave")
+		leaves = _items(mine, "leave")
 		if error:
 			return
 	var box := ""
@@ -849,8 +895,8 @@ func _take(verb: String) -> void:
 	if not client._unchecked() and not Actions.in_reach("swap", obj, client._draft_end()):
 		_refuse("%s is too far: %.1f m away, you need %.1f m." % [obj.label(), _gap(obj), Actions.all().swap.reach])
 		return
-	var take: Variant = _pick(takes, client.containers.get(box, []), obj.label() + " has")
-	var leave: Variant = _pick(leaves, client.carried(), "You carry")
+	var take: Variant = _pick(takes, _worlds.map(func(w): return w.boxes.get(box, [])), obj.label() + " has")
+	var leave: Variant = _pick(leaves, _worlds.map(func(w): return w.who.carried()), "You carry")
 	if error:
 		return
 	client.draft.add({ type = "action", action = "swap", object = box, at = obj.point(), take = take, leave = leave })
@@ -900,8 +946,11 @@ func _items(there: Array, verb: String) -> Array:
 	return out
 
 
-## Item ids for a written list, from what is there.
-func _pick(wanted: Array, there: Array, has: String) -> Variant:
+## Item ids for a written list, from what is there: in the first world that has it all.
+func _pick(wanted: Array, worlds: Array, has: String) -> Variant:
+	var enough := worlds.filter(func(there): return wanted.all(func(w):
+		return there.filter(func(i): return Items.label(i) == w[1]).size() >= maxi(w[0], 1)))
+	var there: Array = (enough if enough else worlds)[0]
 	var out := []
 	for w in wanted:
 		var ids := there.filter(func(i): return Items.label(i) == w[1] and not out.has(i.id)).map(func(i): return i.id)

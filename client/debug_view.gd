@@ -33,6 +33,9 @@ var condition := RichTextLabel.new()
 var out := OutView.new()
 var camera := Camera2D.new()
 var hud := Label.new()
+## The chance that every order works, the biggest number on the screen.
+var total := Label.new()
+var total_note := Label.new()
 var ui := CanvasLayer.new()
 var texts := Node2D.new()
 var timeline := Timeline.new()
@@ -69,8 +72,23 @@ func _ready() -> void:
 	add_child(texts)
 	add_child(ui)
 	ui.add_child(out)
-	hud.position = Vector2(8, 8)
 	ui.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 8)
+	hud.offset_right = -190
+	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for label: Label in [total, total_note]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_constant_override("outline_size", 8)
+		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		ui.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+		label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	total.add_theme_font_size_override("font_size", 72)
+	total.offset_top = -8
+	total_note.text = "all your orders work"
+	total_note.add_theme_font_size_override("font_size", 12)
+	total_note.offset_top = 84
 	feed.bbcode_enabled = true
 	feed.fit_content = true
 	feed.scroll_active = false
@@ -111,14 +129,14 @@ func _ready() -> void:
 	sight_button.toggle_mode = true
 	sight_button.button_pressed = true
 	ui.add_child(sight_button)
-	sight_button.position = Vector2(8, 88)
+	sight_button.position = Vector2(8, 112)
 	center_button.text = "Back to my character (C)"
 	center_button.focus_mode = Control.FOCUS_NONE
 	center_button.visible = false
 	center_button.pressed.connect(func(): camera_free = false)
 	ui.add_child(center_button)
 	center_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 8)
-	center_button.position.y = 88
+	center_button.position.y = 112
 	terminal.view = self
 	ui.add_child(terminal)
 	readout.add_theme_font_size_override("font_size", 11)
@@ -167,6 +185,15 @@ func _place_outline() -> void:
 			bottom = minf(bottom, other.position.y)
 	outline.reset_size()
 	outline.position = Vector2(8, bottom - outline.size.y - 6)
+
+
+## `chance` below 0: nothing is ordered.
+func show_total(chance: float) -> void:
+	total.visible = chance >= 0.0
+	total_note.visible = total.visible
+	if total.visible:
+		total.text = Chances.text(chance)
+		total.add_theme_color_override("font_color", Chances.color(chance))
 
 
 ## Moves the camera by screen pixels, no further than the edge of the map.

@@ -38,6 +38,8 @@ var commands := Commands.new(self)
 ## The match clock as the client estimates it between updates, for fight timings.
 var clock := 0.0
 var _shown := {}
+## The server's chances for rolls (Odds.table), kept for people who go out of view.
+var odds := {}
 ## The last check: [text, match time it goes].
 var checkup := ["", 0.0]
 
@@ -77,8 +79,9 @@ func _on_target(target: Dictionary, screen: Vector2) -> void:
 		if lacks(action) == "":
 			entries.append([Actions.all()[a].label + (" yourself" if Actions.acts_on(a, "character") else ""),
 				func(): draft.add({ type = "action", action = action, at = _draft_end() })])
-	for item in carried():
-		if Items.info(item).has("blade") and item != hands():
+	var worlds := Foresight.here(self)
+	for item in Foresight.carried(worlds):
+		if Items.info(item).has("blade") and worlds.any(func(w): return w.who.hands.get("id") != item.id):
 			entries.append(["Draw %s" % Items.label(item).to_lower(),
 				func(): draft.add({ type = "action", action = "draw", item = item.id, at = _draft_end() })])
 	if not entries.is_empty():
@@ -182,7 +185,8 @@ func _open_swap(object_name: String) -> void:
 	view.swap_panel.chosen.connect(func(take, leave):
 		if not (take.is_empty() and leave.is_empty()):
 			draft.add({ type = "action", action = "swap", object = object_name, at = obj.point(), take = take, leave = leave }))
-	view.swap_panel.open(obj.label(), containers[object_name], carried())
+	var worlds := Foresight.here(self)
+	view.swap_panel.open(obj.label(), Foresight.inside(worlds, object_name), Foresight.carried(worlds))
 
 
 ## An object's properties as they will be after the queued and drafted actions on it.
@@ -277,22 +281,9 @@ func carried() -> Array:
 	return out
 
 
-## What will be in the hands when the draft ends, as far as draws and stows go.
-func hands() -> Dictionary:
-	var out: Dictionary = state.me.hands
-	for st in state.me.orders + draft.before():
-		if st.type == "action" and st.action == "stow":
-			out = {}
-		elif st.type == "action" and st.action == "draw":
-			for item in carried():
-				if item.id == st.item:
-					out = item
-	return out
-
-
 ## What the player will miss for an action when the draft ends, or "".
 func lacks(action: String) -> String:
-	return Actions.lacks(action, hands(), carried())
+	return Foresight.lacks(Foresight.here(self), action)
 
 
 ## The height of the floor the character is on.
@@ -356,6 +347,8 @@ func _readd(st: Dictionary) -> bool:
 		_draft_walk(st.to, st.get("about"))
 		return draft.current().size() > before
 	var step := st.duplicate()
+	step.erase("penalty")
+	step.erase("past")
 	if step.type == "action" and not step.has("at"):
 		step.at = _draft_end()
 	draft.add(step)
@@ -369,6 +362,10 @@ func _confirm() -> void:
 		return
 	if draft.steps.is_empty():
 		send({ type = "wait" })
+		return
+	var problems := Foresight.problems(self)
+	if not problems.is_empty():
+		view.say(state.me.pos, Foresight.text(problems[0], self), Color(1, 0.5, 0.5))
 		return
 	send({ type = "orders", steps = draft.message() })
 	draft.clear()
@@ -498,6 +495,8 @@ func _handle(msg: Dictionary) -> void:
 			state = msg
 			view.world.blood.append_array(msg.blood)
 			view.out.senses = msg.me.out
+			for action in msg.me.odds:
+				odds[action] = odds.get(action, {}).merged(msg.me.odds[action], true)
 			clock = clampf(clock, msg.t - 0.05, msg.t + 0.1)
 			view.fight.me = me_id
 			for object_name in msg.get("objects", {}):
@@ -570,6 +569,7 @@ func _update_view(delta: float) -> void:
 	var waiting: String = state.waiting
 	if waiting == "you":
 		waiting = "you" if is_inf(state.timer) else "you (%.0f s)" % maxf(state.timer, 0)
+	_show_chances()
 	var dv := _draft_view()
 	view.world.draft = dv
 	_update_dev(seen, dv.get("steps", []))
@@ -584,6 +584,35 @@ func _update_view(delta: float) -> void:
 	view.hud.text = "Clock: %.1f s\nWaiting for: %s\nCarrying %.1f/%.0f kg: %s" % [
 		state.t, waiting if waiting else "nobody",
 		state.me.weight, state.me.weight_limit, ", ".join(carrying) if carrying else "nothing"]
+
+
+## The chance of each order that can fail, and of all of them together.
+func _show_chances() -> void:
+	Chances.rate(state.me.steps, self)
+	var all := Chances.rate(state.me.orders, self) * Chances.rate(draft.steps, self)
+	view.show_total(all if state.me.out == null and not (state.me.orders.is_empty() and draft.steps.is_empty()) else -1.0)
+
+
+## The chance that an action works, or -1 when it doesn't roll. `who`: whom its branch is about.
+func chance_of(st: Dictionary, penalty: int, who: int) -> float:
+	if not odds.has(st.action):
+		return -1.0
+	var id: int = st.get("target", who if Actions.all()[st.action].get("kind") == "defence" else me_id)
+	if id < 0:
+		id = who if who >= 0 else _nearest()
+	var by: Dictionary = odds[st.action]
+	var chances: Array = by.get(id, by.get(Odds.AVERAGE, [-1.0]))
+	return chances[mini(penalty, chances.size() - 1)]
+
+
+func _nearest() -> int:
+	var best := Odds.AVERAGE
+	var near := INF
+	for c in state.others:
+		if not c.down and c.pos.distance_to(state.me.pos) < near:
+			near = c.pos.distance_to(state.me.pos)
+			best = c.id
+	return best
 
 
 ## Signs in words, until the art shows them.
@@ -666,7 +695,7 @@ func _sketch(steps: Array, at: Dictionary, out: Dictionary, branch: bool) -> voi
 			d.ends = at.ends
 			d.plus = branch
 			if d.type != "wait" and d.get("about") not in Places.ALL:
-				out.tags.append([d.get("to", d.get("at")), at.ends, branch])
+				out.tags.append([d.get("to", d.get("at")), at.ends, branch, d.get("chance", -1.0)])
 		if not branch:
 			out.steps.append({ text = text, seconds = seconds, ends = at.ends })
 

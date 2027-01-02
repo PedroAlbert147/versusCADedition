@@ -192,6 +192,9 @@ func _swaps() -> void:
 	await _go(25)
 	_check("Leave, typed", box.contents.size() == 1)
 	_wrong("stab Bruno", "You need a knife in your hand", "draw knife then stab Bruno")
+	_wrong("wait until Bruno is in reach then stab them", "You need a knife in your hand")
+	_wrong("if Bruno attacks me: stab them", "You need a knife in your hand")
+	_reads("draw knife then wait until Bruno is in reach then stab Bruno", ["draw knife", "wait until Bruno is in reach", "stab Bruno"])
 	_reads("draw knife then stow then bandage yourself", ["draw knife", "stow", "bandage yourself"])
 	_reads("check me", ["check yourself"])
 	_reads("if someone attacks me: draw knife then stab them otherwise: check yourself",

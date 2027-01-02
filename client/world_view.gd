@@ -113,9 +113,9 @@ func _draw_names(limit: float) -> void:
 func _draw_tags(ch: Dictionary) -> void:
 	for step in ch.get("steps", []):
 		if step.at != null:
-			Durations.draw_tag(self, project(step.at), step.ends)
+			Durations.draw_tag(self, project(step.at), step.ends, false, false, step.get("chance", -1.0))
 	for tag in draft.get("tags", []):
-		Durations.draw_tag(self, project(tag[0]), tag[1], true, tag[2])
+		Durations.draw_tag(self, project(tag[0]), tag[1], true, tag[2], tag[3])
 
 
 ## A character the followed one can't see (dev "show everyone"): an outline and its route.

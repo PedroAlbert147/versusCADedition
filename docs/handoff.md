@@ -85,10 +85,12 @@ Built:
 7. Step 6 so far: actions as data (doors, punch, kick, block), rolls, tiebreaks, hit and sight interrupts, hitstun, looting and carrying, one queue per character. Conditionals (`IfOrder`): all the first triggers, `and`, `until`, `wait until`; by clicks through `Draft` and `Outline` (`until` and `wait until` only typed).
 8. The terminal (2026-12-29): `Commands` turns a line into the same draft steps clicks make, and gives errors, fixes and suggestions; `Terminal` is the input line; `WorldBuilder` names the objects (`Outline.labels` on the client), `Places` holds directions.
 9. Injuries (2026-12-29): `Body` simulates blood, heart and brain (numbers in `data/body.json`), `Signs` turns it into what each viewer can tell, `Autopsy` writes the medical report and `ReportPanel` shows it, one person per tab (Dev strip: Autopsy; Supplies gives a knife, a bandage and a medic kit), `OutView` is the unconscious screen. New actions: stab, check, bandage, treat, draw, stow.
+10. Chances of success (2027-01-02): `Odds` works them out on the server, `Chances` rates, colours and multiplies them on the client; `odds_test` checks them against real rolls.
+11. Foresight (2027-01-02): plays the queue and draft forward over the character's items, through every way a conditional can go, to refuse orders bound to fail. New actions that move or use items must be added to `Foresight._do`; `foresight_test` lists the cases.
 
 Docs: `docs/design.md` (the game), the Claude Doc "Versus: technical documentation" linked in `CLAUDE.md` (the code), this file (history and next steps).
 
-Test scenes in `tests/`: `controls_test` (reachability and tracking, 14 checks), `perception_test`, `world_test`, `debug_view_test`, `walk_test` (local, no network), `palette_test` (duration palettes side by side), `combat_test`, `door_test`, `loot_test`, `redraft_test`, `conditional_test`, `draft_test` (conditionals from clicks through a real server), `fairness_test`, `terminal_test` (every command, error and suggestion of the guide, on `maps/test_crates.tscn`), `body_test` (the course of typical injuries), `injury_test` (injuries in the simulation), `net_test` (the usual main scene), and `injury_play` (injuries by hand: a strip of situations over `net_test`'s two players, on `maps/test_injuries.tscn`). `injury_play` is the main scene from 2027-01-02 until Pedro has tried the injuries; then set it back to `net_test`.
+Test scenes in `tests/`: `controls_test` (reachability and tracking, 14 checks), `perception_test`, `world_test`, `debug_view_test`, `walk_test` (local, no network), `palette_test` (duration palettes side by side), `combat_test`, `door_test`, `loot_test`, `redraft_test`, `conditional_test`, `draft_test` (conditionals from clicks through a real server), `fairness_test`, `terminal_test` (every command, error and suggestion of the guide, on `maps/test_crates.tscn`), `body_test` (the course of typical injuries), `injury_test` (injuries in the simulation), `net_test` (the main scene), and `injury_play` (injuries by hand: a strip of situations over `net_test`'s two players, on `maps/test_injuries.tscn`).
 
 Working notes:
 
@@ -106,7 +108,7 @@ Open questions, listed in `docs/design.md`:
 
 ## Next steps
 
-1. Design the pain rule (a free hit after several good reads), then host and join (start screen, names, 2 to 4 players), then a light UI pass (overhauled later). The injury block is built as a first version; winning waits, since the end condition is more complicated.
+1. Design the pain rule (a free hit after several good reads), then host and join (start screen, names, 2 to 4 players), then a light UI pass (Pedro, 2027-01-02: logic and accessibility, not looks, since hand-made assets will cover everything). The injury block is built as a first version; winning waits, since the end condition is more complicated.
 2. The playtest with friends is a distant goal (Pedro, 2026-12-29: friends are hard to reach over the holidays), so nothing should wait for it.
 3. Later: the presentation systems (combat camera with shake and zoom, wounds on bodies, near-miss audio cues, parkour feedback), NPCs built on `Brain`, and for release builds: `GameServer.DEV_TOOLS` off and the `MCPRuntime` autoload removed.
 4. Keep `docs/design.md` and the technical doc updated at meaningful steps, with a dated row in the decision log for each decision.

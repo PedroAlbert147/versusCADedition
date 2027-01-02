@@ -14,7 +14,6 @@ const SITUATIONS := [
 	["Your own wound", "Ana's thigh is cut, badly. Bandage it, try surgery on yourself, or pass out and hold on."],
 ]
 const BAR := 62
-const ZOOM := 1.4
 const FAST := 5.0
 
 static var chosen := 0
@@ -32,8 +31,6 @@ func _init() -> void:
 
 func _begin() -> void:
 	_add_bar()
-	for c in clients:
-		c.view.camera.zoom = Vector2.ONE * ZOOM
 	var sim := server.sim
 	var ana := sim.characters[0]
 	var bruno := sim.characters[1]

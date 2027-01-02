@@ -472,12 +472,15 @@ func do_treat(ch: SimCharacter, o: ActionOrder) -> void:
 	var w := who.body.to_treat()
 	var e := { target = who.id, part = w.get("part", "") }
 	if w and not who.body.dead:
-		var chance := 0.2 if who == ch and Body.severe(w) else 0.85
-		e.worked = rng.randf() < chance + 0.05 * (ch.stats.intellect - 4)
+		e.worked = rng.randf() < treat_chance(ch, who == ch and Body.severe(w))
 		who.body.treat(w, e.worked)
 		who.body.note("%s treated by %s, %s" % [w.part, ch.name, "it held" if e.worked else "made worse"], true)
 		_use_up(ch, "medic_kit")
 	emit_event("treated", ch, e)
+
+
+static func treat_chance(ch: SimCharacter, severe_on_self: bool) -> float:
+	return clampf((0.2 if severe_on_self else 0.85) + 0.05 * (ch.stats.intellect - 4), 0.0, 1.0)
 
 
 func _use_up(ch: SimCharacter, type: String) -> void:

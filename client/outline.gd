@@ -183,12 +183,16 @@ static func person(id: int, roster: Dictionary, branch: int, unknown: String) ->
 	return out if branch == -2 else "[url=who:%d:%d]%s[/url]" % [id, branch, out]
 
 
+## When a step ends and, if it can fail, its chance of working.
 static func _tag(st: Dictionary) -> String:
-	if not st.has("ends"):
-		return ""
-	var fill := Durations.color(st.ends)
-	return "  [bgcolor=#%s][color=#%s] %s%s [/color][/bgcolor]" % [fill.to_html(false),
-		Durations.ink(fill).to_html(false), "+" if st.plus else "", Durations.text(st.ends)]
+	var out := ""
+	if st.has("ends"):
+		var fill := Durations.color(st.ends)
+		out = "  [bgcolor=#%s][color=#%s] %s%s [/color][/bgcolor]" % [fill.to_html(false),
+			Durations.ink(fill).to_html(false), "+" if st.plus else "", Durations.text(st.ends)]
+	if st.has("chance"):
+		out += "  [b][color=#%s]%s[/color][/b]" % [Chances.color(st.chance).to_html(false), Chances.text(st.chance)]
+	return out
 
 
 static func _dim(s: String) -> String:

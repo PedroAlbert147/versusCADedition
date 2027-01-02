@@ -64,8 +64,9 @@ static func text(seconds: float) -> String:
 
 
 ## A rounded tag centred above a screen point; a dimmer border for steps still in the draft, a
-## plus for a conditional's branch, whose time counts from when it can start.
-static func draw_tag(canvas: CanvasItem, at: Vector2, seconds: float, faded := false, plus := false) -> void:
+## plus for a conditional's branch, whose time counts from when it can start. `chance`: shown beside it
+## when the step can fail.
+static func draw_tag(canvas: CanvasItem, at: Vector2, seconds: float, faded := false, plus := false, chance := -1.0) -> void:
 	var font := ThemeDB.fallback_font
 	var label := ("+" if plus else "") + text(seconds)
 	var size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12) + Vector2(10, 4)
@@ -78,3 +79,10 @@ static func draw_tag(canvas: CanvasItem, at: Vector2, seconds: float, faded := f
 	box.set_border_width_all(2)
 	canvas.draw_style_box(box, rect)
 	canvas.draw_string(font, rect.position + Vector2(5, size.y - 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink(bg))
+	if chance >= 0.0:
+		var beside := rect.position + Vector2(size.x + 6, size.y - 4)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.06, 0.06, 0.07)
+		back.set_corner_radius_all(4)
+		canvas.draw_style_box(back, Rect2(rect.position + Vector2(size.x + 2, 0), Vector2(font.get_string_size(Chances.text(chance), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 8, size.y)))
+		canvas.draw_string(font, beside, Chances.text(chance), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Chances.color(chance))

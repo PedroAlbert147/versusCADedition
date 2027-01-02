@@ -8,6 +8,7 @@ extends Control
 
 ## The window size at which everything has its normal size; larger windows enlarge it.
 const NORMAL_SIZE := Vector2(1280, 660)
+const ZOOM := 1.4
 
 var map_path := "res://maps/test_house.tscn"
 var row := HBoxContainer.new()
@@ -41,6 +42,7 @@ func _ready() -> void:
 		_fit(port)
 		var client := GameClient.new()
 		port.add_child(client)
+		client.view.camera.zoom = Vector2.ONE * ZOOM
 		client.connect_to("127.0.0.1")
 		clients.append(client)
 		while client.me_id < 0:

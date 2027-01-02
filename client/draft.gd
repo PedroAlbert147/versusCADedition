@@ -126,7 +126,7 @@ static func _clean(list: Array) -> Array:
 	var out := []
 	for st in list:
 		var copy: Dictionary = st.duplicate()
-		for key in ["path", "ends", "plus"]:
+		for key in ["path", "ends", "plus", "chance"]:
 			copy.erase(key)
 		if st.type == "if":
 			copy.otherwise = _clean(st.otherwise)
